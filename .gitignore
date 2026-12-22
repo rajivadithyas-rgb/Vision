@@ -8,4 +8,8 @@ out/
 *.pdb
 models/*.onnx
 .vscode/
+build/
+models/*.bin
+accuracy_results.csv
+vision_log.csv
 "@ | Set-Content -Encoding ascii .gitignore

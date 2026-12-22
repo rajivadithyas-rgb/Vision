@@ -2,6 +2,47 @@ cmake_minimum_required(VERSION 3.16)
 project(gesture CXX)
 set(CMAKE_CXX_STANDARD 17)
 find_package(OpenCV REQUIRED)
+
+# ---- hand gesture module: classification + sequence engine (hand_tracker.h is header-only)
+add_library(gesture_lib STATIC
+    gesture/gestures.cpp
+    gesture/sequence_engine.cpp)
+target_include_directories(gesture_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(gesture_lib PUBLIC ${OpenCV_LIBS} user32)
+
+# ---- the gesture app: camera loop + on-screen display
 add_executable(gesture main.cpp)
 target_compile_definitions(gesture PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models")
-target_link_libraries(gesture PRIVATE ${OpenCV_LIBS})
+target_link_libraries(gesture PRIVATE gesture_lib)
+
+# ---- speech (whisper.cpp)
+include(FetchContent)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(whisper_cpp
+    GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git
+    GIT_TAG v1.7.5          # if this tag is not found, use a newer release tag from GitHub
+    GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(whisper_cpp)
+
+add_library(stt STATIC
+    src/audio_capture.cpp
+    src/stt.cpp
+    src/command_router.cpp
+    src/actions.cpp
+    src/default_commands.cpp
+    src/utterance_detector.cpp
+    src/voice_session.cpp)
+target_include_directories(stt PUBLIC src third_party)
+target_link_libraries(stt PUBLIC whisper user32 shell32)
+
+add_executable(stt_cli tools/stt_cli.cpp)
+target_link_libraries(stt_cli PRIVATE stt)
+
+add_executable(accuracy_test tools/accuracy_test.cpp)
+target_link_libraries(accuracy_test PRIVATE stt)
+
+add_executable(vision_cli tools/vision_cli.cpp)
+target_link_libraries(vision_cli PRIVATE stt)
