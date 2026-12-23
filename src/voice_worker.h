@@ -2,6 +2,8 @@
 // The whole voice side on its own thread: microphone -> speech detector -> whisper ->
 // wake phrase / command logic -> actions. The camera loop never waits for any of it.
 #include <atomic>
+#include <chrono>
+#include <deque>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -14,7 +16,7 @@ struct VoiceStatus {
     std::string phase = "starting";  // what Vision is doing right now (for the display)
     std::string heard;               // last transcript
     std::string outcome;             // last decision, e.g. "RAN: Volume up"
-    int utterances = 0, wakes = 0, ran = 0;
+    int utterances = 0, wakes = 0, ran = 0, strict = 0;  // strict: heard while the PC played sound
     double lastResponseMs = 0.0;     // end of speech -> decision, about
     float threshold = 0.f;           // speech detector threshold in use
 };
@@ -29,6 +31,7 @@ public:
         bool prompt = true;          // bias whisper toward the known commands
         float vad = -1.f;            // speech threshold override (< 0: calibrate)
         std::string logPath = "vision_log.csv";  // empty: no log
+        float speakerPeak = 0.02f;   // PC output louder than this while you speak = "audio playing" -> strict mode
     };
 
     explicit VoiceWorker(const Config& cfg) : cfg_(cfg), live_(cfg.live) {}
@@ -46,12 +49,19 @@ public:
 
 private:
     void run();
+    void meterLoop();                               // samples the speaker level every 20 ms
+    long long nowMs() const;                        // ms since start
+    bool speakerActive(long long fromMs, long long toMs) const;  // was the PC playing sound then?
 
     Config cfg_;
     SpeechToText stt_;
     CommandRouter router_;
     AudioCapture mic_;
-    std::thread th_;
+    std::thread th_, meterTh_;
+    std::chrono::steady_clock::time_point t0_ = std::chrono::steady_clock::now();
+    mutable std::mutex meterMu_;
+    std::deque<std::pair<long long, float>> peaks_;  // (ms, output peak), last ~15 s
+    std::deque<std::pair<long long, long long>> beeps_;  // our own beeps (from, to ms): not "audio playing"
     std::atomic<bool> quit_{false}, busy_{false}, live_;
     mutable std::mutex mu_;
     VoiceStatus st_;

@@ -7,6 +7,7 @@
 #include <string>
 
 #include "gesture/gesture_pipeline.h"
+#include "system_audio.h"
 
 #ifndef MODEL_DIR
 #define MODEL_DIR "models"
@@ -29,8 +30,15 @@ int main() {
         // cv::createTrackbar("Keys 0=dry 1=live", "controls", &liveKeys, 1);
 
         int frameCount = 0;
+        bool hotkeyWasDown = false;
         cv::Mat frame;
         while (cap.read(frame)) {
+            // Ctrl+Alt+M from any window: microphone mute on/off for every app
+            const bool hotkeyDown = (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_MENU) & 0x8000) &&
+                                    (GetAsyncKeyState('M') & 0x8000);
+            if (hotkeyDown && !hotkeyWasDown) { bool muted = false; sysaudio::toggleMicMuted(muted); }
+            hotkeyWasDown = hotkeyDown;
+
             pipeline.process(frame, liveKeys == 1, speedSlider);
 
             cv::imshow("hands", frame);

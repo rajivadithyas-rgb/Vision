@@ -33,6 +33,11 @@ SttResult SpeechToText::transcribe(std::vector<float> samples) {
     SttResult res;
     if (!ctx_) return res;
 
+    // Speech is at most ~4-5 tokens per second. A cap that fits the clip stops whisper's
+    // repetition loops ("vision, vision, vision, ...") early instead of letting them fill 64 tokens.
+    const double seconds = samples.size() / 16000.0;
+    const int tokenCap = std::clamp((int)(seconds * 6.0) + 8, 12, 64);
+
     // whisper rejects clips shorter than 1 s, so pad short ones with silence
     const size_t minSamples = 16000 + 1600;
     if (samples.size() < minSamples) samples.resize(minSamples, 0.f);
@@ -48,7 +53,7 @@ SttResult SpeechToText::transcribe(std::vector<float> samples) {
     p.print_timestamps = false;
     p.temperature_inc = 0.0f;  // no re-decoding at higher randomness: that made unclear audio very slow
     if (!prompt_.empty()) p.initial_prompt = prompt_.c_str();
-    p.max_tokens = 64;         // a command is short; raise this for dictation later
+    p.max_tokens = tokenCap;   // fits the clip length (see above); at most 64
     auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs_);
     p.abort_callback = shouldAbort;
     p.abort_callback_user_data = &deadline;

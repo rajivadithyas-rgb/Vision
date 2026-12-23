@@ -24,7 +24,7 @@ static void printDecision(const CommandRouter& router, MatchResult r) {
     if (r.ran)
         std::cout << "  => RAN: " << r.label() << (actions::isLive() ? "" : "   [dry run: nothing was sent]") << "\n";
     else if (r.needsConfirm)
-        std::cout << "  => needs confirmation: " << r.cmd->name << "\n";
+        std::cout << "  => needs confirmation: " << r.label() << "\n";
     else
         std::cout << "  => IGNORED: " << r.reason << "\n";
     (void)router;
@@ -34,7 +34,7 @@ static void handle(const CommandRouter& router, const std::string& text, float c
     MatchResult r = router.route(text, conf, noSpeech);
     if (r.needsConfirm) {
         printDecision(router, r);
-        std::cout << "  Run \"" << r.cmd->name << "\"? (y/n): ";
+        std::cout << "  Run \"" << r.label() << "\"? (y/n): ";
         std::string yn;
         std::getline(std::cin, yn);
         if (yn == "y" || yn == "Y") {

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "actions.h"
+#include "system_audio.h"
 #include "default_commands.h"
 #include "utterance_detector.h"
 #include "voice_session.h"
@@ -19,10 +20,10 @@ bool VoiceWorker::start(std::string& error) {
 
     registerDefaultCommands(router_);
     if (cfg_.prompt) {
-        std::string pr = "Hey Vision. Voice commands: ";
+        std::string pr = "Vision. Voice commands: ";
         bool first = true;
         for (const auto& ph : router_.firstPhrases()) { pr += (first ? "" : ", ") + ph; first = false; }
-        pr += ", yes, no";
+        pr += ", pause listening, resume listening, yes, no";
         stt_.setPrompt(pr);
     }
 
@@ -37,6 +38,7 @@ bool VoiceWorker::start(std::string& error) {
         std::lock_guard<std::mutex> lk(mu_);
         st_.phase = "calibrating: stay quiet for 2 s";
     }
+    meterTh_ = std::thread([this] { meterLoop(); });
     th_ = std::thread([this] { run(); });
     return true;
 }
@@ -44,7 +46,38 @@ bool VoiceWorker::start(std::string& error) {
 void VoiceWorker::stop() {
     quit_ = true;
     if (th_.joinable()) th_.join();
+    if (meterTh_.joinable()) meterTh_.join();
     mic_.stop();
+}
+
+long long VoiceWorker::nowMs() const {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0_).count();
+}
+
+void VoiceWorker::meterLoop() {
+    sysaudio::OutputMeter meter;  // COM objects live on this thread
+    while (!quit_) {
+        const float p = meter.peak();
+        const long long t = nowMs();
+        {
+            std::lock_guard<std::mutex> lk(meterMu_);
+            peaks_.emplace_back(t, p);
+            while (!peaks_.empty() && peaks_.front().first < t - 15000) peaks_.pop_front();
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+}
+
+bool VoiceWorker::speakerActive(long long fromMs, long long toMs) const {
+    int loud = 0;
+    std::lock_guard<std::mutex> lk(meterMu_);
+    for (const auto& [t, p] : peaks_) {
+        if (t < fromMs || t > toMs) continue;
+        bool ownBeep = false;  // Vision's own beeps are not "the PC playing sound"
+        for (const auto& [b0, b1] : beeps_) if (t >= b0 && t <= b1) ownBeep = true;
+        if (!ownBeep && p >= cfg_.speakerPeak) ++loud;
+    }
+    return loud >= 3;  // at least ~60 ms of sound, so a single click doesn't count
 }
 
 void VoiceWorker::setLive(bool live) {
@@ -78,7 +111,13 @@ void VoiceWorker::run() {
     auto cue = [&](int hz, int ms) {  // play a beep without losing audio or hearing the beep
         auto before = mic_.drain();
         carry.insert(carry.end(), before.begin(), before.end());
+        const long long from = nowMs();
         actions::beep(hz, ms);
+        {
+            std::lock_guard<std::mutex> lk(meterMu_);
+            beeps_.emplace_back(from, nowMs() + 200);  // the sound device lags a little behind
+            while (beeps_.size() > 8) beeps_.pop_front();
+        }
         mic_.drain();
     };
 
@@ -99,49 +138,60 @@ void VoiceWorker::run() {
     std::ofstream csv;
     if (!cfg_.logPath.empty()) {
         csv.open(cfg_.logPath);
-        csv << "t_ms,heard,confidence,no_speech,whisper_ms,response_ms,wake_phrase,outcome,model,fast,prompt\n";
+        csv << "t_ms,heard,confidence,no_speech,whisper_ms,response_ms,wake_phrase,outcome,model,fast,prompt,"
+               "speaker_audio\n";
     }
-    auto logRow = [&](long long tMs, const SttResult& res, bool wake, const std::string& outcome) {
+    auto logRow = [&](long long tMs, const SttResult& res, bool wake, const std::string& outcome, bool speaker) {
         if (!csv.is_open()) return;
         csv << tMs << ',' << csvEscape(res.text) << ',' << res.confidence << ',' << res.noSpeechProb << ','
             << res.ms << ',' << UtteranceDetector::kHangoverMs + res.ms << ',' << (wake ? 1 : 0) << ','
             << csvEscape(outcome) << ',' << csvEscape(cfg_.model) << ',' << (cfg_.fast ? 1 : 0) << ','
-            << (cfg_.prompt ? 1 : 0) << std::endl;
+            << (cfg_.prompt ? 1 : 0) << ',' << (speaker ? 1 : 0) << std::endl;
     };
     auto setPhase = [&](const std::string& p) {
         std::lock_guard<std::mutex> lk(mu_);
         st_.phase = p;
     };
 
-    const auto t0 = std::chrono::steady_clock::now();
     while (!quit_) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         std::vector<float> samples = std::move(carry);
         carry.clear();
         const std::vector<float> fresh = mic_.drain();
+        const long long drainMs = nowMs();
         samples.insert(samples.end(), fresh.begin(), fresh.end());
+        // these samples cover roughly [drainMs - chunkMs, drainMs] (longer when whisper was busy)
+        const long long chunkMs = (long long)samples.size() * 1000 / AudioCapture::kSampleRate;
 
         for (auto& utt : detector.feed(samples)) {
             if (quit_) break;
+            // Was the PC playing sound while this was spoken? The window is generous on purpose:
+            // when unsure, Vision is stricter, never looser.
+            const long long uttMs = (long long)utt.size() * 1000 / AudioCapture::kSampleRate;
+            const bool speaker = speakerActive(drainMs - chunkMs - uttMs - 300, drainMs);
+            const long long speechEndMs = drainMs - UtteranceDetector::kHangoverMs;  // for timing rules
+
             setPhase("transcribing...");
             busy_ = true;
             const SttResult res = stt_.transcribe(std::move(utt));
             busy_ = false;
-            const long long nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                        std::chrono::steady_clock::now() - t0).count();
+            const long long decidedMs = nowMs();
             {
                 std::lock_guard<std::mutex> lk(mu_);
                 ++st_.utterances;
+                if (speaker) ++st_.strict;
                 st_.lastResponseMs = UtteranceDetector::kHangoverMs + res.ms;
             }
-            if (res.timedOut) { logRow(nowMs, res, false, "whisper_timeout"); setPhase("listening"); continue; }
-            if (res.text.empty()) { logRow(nowMs, res, false, "empty_text"); setPhase("listening"); continue; }
+            if (res.timedOut) { logRow(decidedMs, res, false, "whisper_timeout", speaker); setPhase("listening"); continue; }
+            if (res.text.empty()) { logRow(decidedMs, res, false, "empty_text", speaker); setPhase("listening"); continue; }
 
             { std::lock_guard<std::mutex> lk(mu_); st_.heard = res.text; }
             session.dryRun = !live_;
-            session.handle(res.text, res.confidence, res.noSpeechProb, nowMs);
-            logRow(nowMs, res, session.lastHadWake, session.lastOutcome);
+            session.strict = speaker;
+            session.handle(res.text, res.confidence, res.noSpeechProb, speechEndMs);
+            logRow(decidedMs, res, session.lastHadWake, session.lastOutcome, speaker);
 
+            if (session.paused()) { setPhase("paused (say \"resume listening\")"); continue; }
             switch (session.state()) {
                 case VoiceSession::State::Idle: setPhase("listening"); break;
                 case VoiceSession::State::Awaiting: setPhase("waiting for your command..."); break;

@@ -3,13 +3,18 @@ project(gesture CXX)
 set(CMAKE_CXX_STANDARD 17)
 find_package(OpenCV REQUIRED)
 
+# ---- Windows audio controls (speaker volume, mic mute), shared by gestures and voice
+add_library(system_audio STATIC src/system_audio.cpp)
+target_include_directories(system_audio PUBLIC src)
+target_link_libraries(system_audio PUBLIC ole32)
+
 # ---- hand gesture module (hand_tracker.h is header-only)
 add_library(gesture_lib STATIC
     gesture/gestures.cpp
     gesture/sequence_engine.cpp
     gesture/gesture_pipeline.cpp)
 target_include_directories(gesture_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(gesture_lib PUBLIC ${OpenCV_LIBS} user32)
+target_link_libraries(gesture_lib PUBLIC ${OpenCV_LIBS} user32 system_audio)
 
 # ---- the gesture app: camera loop + on-screen display
 add_executable(gesture main.cpp)
@@ -36,9 +41,10 @@ add_library(stt STATIC
     src/default_commands.cpp
     src/utterance_detector.cpp
     src/voice_session.cpp
-    src/voice_worker.cpp)
+    src/voice_worker.cpp
+    src/file_finder.cpp)
 target_include_directories(stt PUBLIC src third_party)
-target_link_libraries(stt PUBLIC whisper user32 shell32 ole32)
+target_link_libraries(stt PUBLIC whisper user32 shell32 ole32 system_audio)
 
 add_executable(stt_cli tools/stt_cli.cpp)
 target_link_libraries(stt_cli PRIVATE stt)

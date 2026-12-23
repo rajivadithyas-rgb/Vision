@@ -2,8 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
-#include <mmdeviceapi.h>
-#include <endpointvolume.h>
+#include "system_audio.h"
 
 #include "actions.h"
 
@@ -64,30 +63,28 @@ void lockScreen() {
     if (!g_live) return;
     LockWorkStation();
 }
+
 bool setVolume(int percent) {
     if (!g_live) return true;
-    if (percent < 0) percent = 0;
-    if (percent > 100) percent = 100;
+    return sysaudio::setSpeakerVolume(percent);
+}
 
-    // COM is needed for the audio API; S_FALSE / RPC_E_CHANGED_MODE mean it is already set up
-    const HRESULT init = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    bool ok = false;
-    IMMDeviceEnumerator* devices = nullptr;
-    IMMDevice* speakers = nullptr;
-    IAudioEndpointVolume* volume = nullptr;
-    if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
-                                   __uuidof(IMMDeviceEnumerator), (void**)&devices)) &&
-        SUCCEEDED(devices->GetDefaultAudioEndpoint(eRender, eConsole, &speakers)) &&
-        SUCCEEDED(speakers->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL, nullptr, (void**)&volume))) {
-        // the "scalar" level is the same number the Windows volume slider shows
-        ok = SUCCEEDED(volume->SetMasterVolumeLevelScalar(percent / 100.f, nullptr));
-        if (ok && percent > 0) volume->SetMute(FALSE, nullptr);
-    }
-    if (volume) volume->Release();
-    if (speakers) speakers->Release();
-    if (devices) devices->Release();
-    if (SUCCEEDED(init)) CoUninitialize();
-    return ok;
+bool muteMic() {
+    if (!g_live) return true;
+    return sysaudio::setMicMuted(true);
+}
+
+void openWith(const char* program, const std::string& args) {
+    if (!g_live) return;
+    ShellExecuteA(nullptr, "open", program, args.c_str(), nullptr, SW_SHOWNORMAL);
+}
+
+void openPath(const std::wstring& path) {
+    if (!g_live) return;
+    // the file's own folder as working directory, so programs and scripts find their files
+    const size_t slash = path.find_last_of(L"\\/");
+    const std::wstring dir = slash == std::wstring::npos ? L"" : path.substr(0, slash);
+    ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, dir.empty() ? nullptr : dir.c_str(), SW_SHOWNORMAL);
 }
 
 void beep(int freqHz, int ms) { ::Beep((DWORD)freqHz, (DWORD)ms); }

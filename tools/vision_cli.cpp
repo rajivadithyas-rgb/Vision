@@ -1,6 +1,6 @@
 // Vision, hands-free (console version).
 //   vision_cli [model] [threads] [--live] [--fast] [--no-prompt] [--vad X]
-// Say "Hey Vision, volume up" (or "Hey Vision", wait for the beep, then "volume up").
+// Say "Vision, set volume to 30" (or "Vision", wait for the beep, then the command).
 // Without --live nothing is pressed or opened: it only says what it WOULD do. Ctrl+C quits.
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
     CommandRouter router;
     registerDefaultCommands(router);
     if (usePrompt) {
-        std::string pr = "Hey Vision. Voice commands: ";
+        std::string pr = "Vision. Voice commands: ";
         bool first = true;
         for (const auto& ph : router.firstPhrases()) { pr += (first ? "" : ", ") + ph; first = false; }
         pr += ", yes, no";  // so the spoken confirmation is recognized reliably
@@ -92,7 +92,7 @@ int main(int argc, char** argv) {
               << ", " << (fast ? "fast" : "normal") << " whisper window, command prompt "
               << (usePrompt ? "ON" : "off") << "\nSpeech threshold: " << std::fixed << std::setprecision(4)
               << threshold << " (override with --vad)\n"
-              << "Say \"Hey Vision, <command>\". Ctrl+C to quit. Log: " << logPath << "\n\nListening...\n";
+              << "Say \"Vision, <command>\". Ctrl+C to quit. Log: " << logPath << "\n\nListening...\n";
 
     // one CSV row per utterance: this is where latency and wake-phrase numbers come from
     std::ofstream csv(logPath);

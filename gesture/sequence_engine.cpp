@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include "gesture/sequence_engine.h"
+#include "system_audio.h"
 
 #include <algorithm>
 #include <vector>
@@ -72,6 +73,14 @@ SequenceEngine::SequenceEngine() {
     key("OK", "Show desktop",     {VK_LWIN, 'D'});
     key("OI", "Screenshot",       {VK_LWIN, VK_SNAPSHOT});   // Win+PrtSc: whole screen, saved to Pictures\Screenshots
     key("OC", "Esc",              {VK_ESCAPE});
+    // open palm then fist: microphone mute on/off for every app (the fist here never disarms,
+    // because a sequence is already half-entered when it starts)
+    table_["OF"] = Act{"Mic mute on/off", [this] {
+        if (!live_) return;
+        bool muted = false;
+        if (sysaudio::toggleMicMuted(muted)) say(muted ? "MIC MUTED" : "Mic on", Clock::now());
+        else say("Could not change the mic", Clock::now());
+    }};
     table_["OP"] = Act{"Scroll mode", [this] {
         scrollMode_ = true;
         acc_ = 0.f;

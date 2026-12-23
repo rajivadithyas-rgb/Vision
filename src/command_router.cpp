@@ -32,18 +32,43 @@ static std::vector<std::string> tokens(const std::string& text) {
 
 bool CommandRouter::splitWake(const std::string& text, std::string& rest) {
     const std::vector<std::string> w = tokens(text);
-    static const char* heyLike[] = {"hey", "hay", "hi", "hello", "okay", "ok", "a", "i", "have", "here", "he"};
-    auto isHey = [](const std::string& x) {
-        for (const char* h : heyLike) if (x == h) return true;
+    // The wake word is "Vision". Whisper sometimes puts a short word in front of it ("a vision",
+    // "hey vision", "okay vision"), so one such word before it is tolerated.
+    static const char* leadLike[] = {"hey", "hay", "hi", "hello", "okay", "ok", "a", "i", "have", "here", "he", "the", "oh"};
+    auto isLead = [](const std::string& x) {
+        for (const char* h : leadLike) if (x == h) return true;
         return similarity(x, "hey") >= 0.66f;
     };
     size_t skip = 0;
-    if (w.size() >= 2 && isHey(w[0]) && similarity(w[1], "vision") >= 0.5f) skip = 2;      // "hi vision"
-    else if (!w.empty() && similarity(w[0], "vision") >= 0.7f) skip = 1;                  // "division", "revision"
+    if (!w.empty() && similarity(w[0], "vision") >= 0.7f) skip = 1;                       // "vision", "division"
+    else if (w.size() >= 2 && isLead(w[0]) && similarity(w[1], "vision") >= 0.5f) skip = 2; // "a vision"
     else return false;
     rest.clear();
     for (size_t i = skip; i < w.size(); ++i) rest += (rest.empty() ? "" : " ") + w[i];
     return true;
+}
+
+bool CommandRouter::collapseRepeats(const std::string& text, std::string& once) {
+    const std::vector<std::string> w = tokens(text);
+    const size_t n = w.size();
+    // the last copy may be cut off mid-word ("vision, ta" after "vision, take a screenshot")
+    auto same = [&](size_t i, size_t j) {
+        if (w[i] == w[j]) return true;
+        return j == n - 1 && w[j].size() < w[i].size() && w[i].compare(0, w[j].size(), w[j]) == 0;
+    };
+    // earliest start s and shortest unit L such that w[s..] is the unit w[s..s+L) over and over,
+    // with at least two more words after the first copy ("bora bora" is one word too few to count)
+    for (size_t s = 0; s < n; ++s) {
+        for (size_t L = 1; s + L + 2 <= n; ++L) {
+            bool periodic = true;
+            for (size_t j = s + L; j < n && periodic; ++j) periodic = same(s + (j - s) % L, j);
+            if (!periodic) continue;
+            once.clear();
+            for (size_t i = 0; i < s + L; ++i) once += (once.empty() ? "" : " ") + w[i];
+            return true;
+        }
+    }
+    return false;
 }
 
 // 0..19 -> value, twenty..ninety -> value, anything else -> -1
@@ -103,6 +128,7 @@ bool CommandRouter::extractNumber(const std::string& normalized, std::string& wi
 
 std::string MatchResult::label() const {
     if (!cmd) return "";
+    if (cmd->resolveText && !action.label.empty()) return action.label;
     return number >= 0 && cmd->runNumber ? cmd->name + " " + std::to_string(number) : cmd->name;
 }
 
@@ -117,8 +143,10 @@ std::string CommandRouter::normalize(const std::string& text) {
         while (is >> x) w.push_back(x);
     }
 
-    // leading wake phrase, tolerant of mishearings ("hey vision" ~ "hey vishnu")
-    if (w.size() >= 2 && similarity(w[0], "hey") >= 0.66f && similarity(w[1], "vision") >= 0.5f)
+    // leading wake word, tolerant of mishearings ("vision", "division", "hey vision")
+    if (!w.empty() && similarity(w[0], "vision") >= 0.7f)
+        w.erase(w.begin());
+    else if (w.size() >= 2 && similarity(w[0], "hey") >= 0.66f && similarity(w[1], "vision") >= 0.5f)
         w.erase(w.begin(), w.begin() + 2);
 
     // leading politeness: "can you", "could you", ...
@@ -162,19 +190,44 @@ MatchResult CommandRouter::match(const std::string& heard, float asrConfidence,
     int num = -1;
     const bool hasNum = extractNumber(r.normalized, withNum, num);
 
+    const std::vector<std::string> words = tokens(r.normalized);
+    auto join = [&words](size_t from, size_t to) {
+        std::string s;
+        for (size_t i = from; i < to; ++i) s += (s.empty() ? "" : " ") + words[i];
+        return s;
+    };
+
     float best = -1.f, second = -1.f;
     const Command* bestCmd = nullptr;
-    std::string bestPhrase;
+    std::string bestPhrase, bestText;
+    // Pass 0: fixed and number commands. Pass 1: text commands, only if no fixed command matched
+    // well, so "open file explorer" stays Explorer instead of looking for a file named "explorer".
+    bool fixedMatched = false;
+    for (int pass = 0; pass < 2; ++pass) {
+    if (pass == 1) fixedMatched = best >= minScore;
     for (const auto& c : cmds_) {
+        if ((pass == 1) != (bool)c.resolveText) continue;
+        if (pass == 1 && fixedMatched) break;
         float cs = -1.f;
-        std::string cp;
-        const std::string& text = (c.runNumber && hasNum) ? withNum : r.normalized;
-        for (const auto& p : c.phrases) {
-            const float s = similarity(text, p);
-            if (s > cs) { cs = s; cp = p; }
+        std::string cp, ct;
+        if (c.resolveText) {
+            // compare the first words with the prefix; the rest is the command's text
+            for (const auto& p : c.phrases) {
+                const size_t k = tokens(p).size();
+                if (k == 0 || words.size() <= k) continue;  // needs at least one word after the prefix
+                const float s = similarity(join(0, k), p);
+                if (s > cs) { cs = s; cp = p; ct = join(k, words.size()); }
+            }
+        } else {
+            const std::string& text = (c.runNumber && hasNum) ? withNum : r.normalized;
+            for (const auto& p : c.phrases) {
+                const float s = similarity(text, p);
+                if (s > cs) { cs = s; cp = p; }
+            }
         }
-        if (cs > best) { second = best; best = cs; bestCmd = &c; bestPhrase = cp; }
+        if (cs > best) { second = best; best = cs; bestCmd = &c; bestPhrase = cp; bestText = ct; }
         else if (cs > second) second = cs;
+    }
     }
     if (!bestCmd) { r.reason = "no commands registered"; return r; }
 
@@ -193,6 +246,18 @@ MatchResult CommandRouter::match(const std::string& heard, float asrConfidence,
                    std::to_string(bestCmd->maxNumber) + ")";
     else r.accepted = true;
     if (bestCmd->runNumber && hasNum) r.number = num;
+
+    // a text command decides only now, after every gate passed (e.g. looking for the file)
+    if (bestCmd->resolveText) {
+        r.text = bestText;
+        if (r.accepted) {
+            r.action = bestCmd->resolveText(bestText);
+            if (!r.action.ok) {
+                r.accepted = false;
+                r.reason = r.action.reason;
+            }
+        }
+    }
     return r;
 }
 
@@ -210,7 +275,8 @@ std::vector<std::string> CommandRouter::firstPhrases() const {
 
 void CommandRouter::execute(const MatchResult& r) const {
     if (!r.cmd) return;
-    if (r.cmd->runNumber) { if (r.number >= 0) r.cmd->runNumber(r.number); }
+    if (r.cmd->resolveText) { if (r.action.ok && r.action.run) r.action.run(); }
+    else if (r.cmd->runNumber) { if (r.number >= 0) r.cmd->runNumber(r.number); }
     else if (r.cmd->run) r.cmd->run();
 }
 
@@ -218,7 +284,7 @@ MatchResult CommandRouter::route(const std::string& heard, float asrConfidence,
                                  float noSpeechProb, bool confirmed) const {
     MatchResult r = match(heard, asrConfidence, noSpeechProb);
     if (!r.accepted) return r;
-    if (r.cmd->confirm && !confirmed) { r.needsConfirm = true; return r; }
+    if ((r.cmd->confirm || r.action.confirm) && !confirmed) { r.needsConfirm = true; return r; }
     execute(r);
     r.ran = true;
     return r;

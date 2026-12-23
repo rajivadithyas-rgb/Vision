@@ -3,7 +3,7 @@
 //
 //   accuracy_test [model] [threads] [--fast] [--reps N] [--score X] [--out file.csv]
 //                 [--wake] [--prompt] [--hard]
-//   --wake   say commands as "Hey Vision, <command>" (default: just the command)
+//   --wake   say commands as "Vision, <command>" (default: just the command)
 //   --prompt bias whisper toward the known commands
 //   --hard   add sentences that contain command words but are not commands, plus silence/noise trials
 //
@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
     std::map<std::string, std::array<int, 3>> perPhrase;  // ok, wrong/false-trigger, missed
 
     std::cout << "\n" << trials.size() << " trials (" << reps << " per phrase). Commands are never run.\n"
-              << (wake ? "Say commands as \"Hey Vision, <phrase>\"." : "Say each phrase exactly as shown (no wake phrase).")
+              << (wake ? "Say commands as \"Vision, <phrase>\"." : "Say each phrase exactly as shown (no wake phrase).")
               << " Mode: " << (usePrompt ? "command prompt ON" : "command prompt off") << "\n"
               << "Thresholds: match >= " << router.minScore << ", margin >= " << router.minMargin
               << ", speech confidence >= " << router.minAsrConfidence << "\n";
@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
     std::string line;
     for (size_t k = 0; k < trials.size(); ++k) {
         const Item& t = trials[k];
-        const std::string prompt = (t.expected.empty() || !wake) ? t.say : "Hey Vision, " + t.say;
+        const std::string prompt = (t.expected.empty() || !wake) ? t.say : "Vision, " + t.say;
         std::cout << "\n[" << k + 1 << "/" << trials.size() << "] Say: \"" << prompt
                   << "\"\n  Enter to start (q to stop): ";
         std::getline(std::cin, line);
