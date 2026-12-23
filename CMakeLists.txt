@@ -17,6 +17,11 @@ target_include_directories(gesture_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(gesture_lib PUBLIC ${OpenCV_LIBS} user32 system_audio)
 
 # ---- the gesture app: camera loop + on-screen display
+# ---- gesture_eval: measures recognition per shape (confusion matrix), never presses keys
+add_executable(gesture_eval tools/gesture_eval.cpp)
+target_compile_definitions(gesture_eval PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models" RESULTS_DIR="${CMAKE_SOURCE_DIR}/results")
+target_link_libraries(gesture_eval PRIVATE gesture_lib)
+
 add_executable(gesture main.cpp)
 target_compile_definitions(gesture PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models")
 target_link_libraries(gesture PRIVATE gesture_lib)

@@ -101,6 +101,7 @@ microphone -> speech detector -> whisper.cpp -> wake word -> guards -> command r
 
 - **How much to trust these numbers.** The test set is small: 31 of 34 is consistent with a true rate anywhere from about 77% to 97%, and zero wrong commands in 34 trials only shows the rate is probably below 10%. One speaker; runs 2 and 3 were done in one session. A larger evaluation (more speakers, background audio, `--fast` vs normal) is planned.
 - **Speed.** Whisper takes about 1.3 s per command on its own, and 2-4 s while the hand models share the CPU. With `--fast` it takes about 0.2-0.5 s, but repetition loops become more common (they are caught by the loop guard).
+- **Gestures.** Measured with `gesture_eval` (six shapes, straight / tilted / far): 88% of frames correct at first, with fists far away often read as a pinch. A new pinch rule chosen from measured hand distances raised it to **98.8%**, and fist-read-as-pinch from 36 of 150 frames to 0 (see `results/gesture_runs.md`).
 - **Known limits.** Single short words ("mute", "yes") are the least reliable. Only listed phrasings work: "gonna play some music" is rejected. The speaker guard measures what the PC plays, not what the microphone hears, so with headphones it is stricter than it needs to be.
 
 ## Build
@@ -132,6 +133,7 @@ Always use the **Release** configuration; Debug is many times slower. Close a ru
 | `vision_cli` | Voice only, in a console (dry run unless `--live`) |
 | `stt_cli` | Speak or type a sentence and see exactly how it is decided (dry run) |
 | `accuracy_test` | Measures accuracy, wrong commands and false triggers; writes a CSV; never runs commands |
+| `gesture_eval` | Measures hand-shape recognition: asks for each shape straight on, tilted and far away, and writes a confusion matrix to `results/gesture_eval.md`; never presses keys |
 
 `vision` writes `vision_log.csv`: every utterance, what was heard, the decision, timings, and whether the PC was playing sound. It contains what you said, so it is not committed.
 
@@ -158,7 +160,7 @@ src/
   file_finder.*            finds a file by its spoken name
   tts.*                    spoken replies (Windows voice, SAPI)
   dictation.*              type mode: what to type, "new line", "delete that", phantom-text filter
-tools/                     vision_cli, stt_cli, accuracy_test
+tools/                     vision_cli, stt_cli, accuracy_test, gesture_eval
 scripts/setup.ps1          downloads miniaudio.h, the whisper model and the hand models
 results/                   accuracy runs
 docs/PROJECT_NOTES.md      design notes, decisions and next steps

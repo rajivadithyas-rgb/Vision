@@ -11,8 +11,11 @@ std::array<int, 5> fingersUp(const std::vector<cv::Point2f>& p) {
 
 // Pinch tuning. Both numbers are relative to palm size (wrist to middle-finger base).
 static const float kPinchDist = 0.30f;   // thumb tip to index tip must be closer than this
-static const float kPinchReach = 1.05f;  // index tip must be farther from the wrist than this
-                                         // (this is what tells a pinch from a fist)
+static const float kPinchReach = 1.05f;  // OK sign: index tip must be farther from the wrist than this
+// Pinch vs fist: index tip to index base (knuckle). Measured with gesture_eval on 23 Dec 2026
+// (300 frames): a fist folds the index finger (at most 0.45), a pinch keeps it half-extended
+// (at least 0.52). The old test (reach > 1.05) read 11 of 149 fist frames as a pinch; this reads 1.
+static const float kPinchIndexExt = 0.48f;
 
 Sym classify(const std::array<int, 5>& f, const std::vector<cv::Point2f>& p,
              float& pinchR, float& reach) {
@@ -22,13 +25,14 @@ Sym classify(const std::array<int, 5>& f, const std::vector<cv::Point2f>& p,
     pinchR = (float)cv::norm(p[4] - p[8]) / palm;
     reach = (float)cv::norm(p[8] - p[0]) / palm;
 
-    const bool pinch = pinchR < kPinchDist && reach > kPinchReach;
+    const bool touching = pinchR < kPinchDist;                     // thumb tip on index tip
+    const float indexExt = (float)cv::norm(p[8] - p[5]) / palm;    // index tip to its knuckle
     const int upMRP = f[2] + f[3] + f[4];  // middle, ring, pinky
-    if (pinch) {
-        if (upMRP >= 2) return Sym::K;     // ok sign
-        if (upMRP == 0) return Sym::C;     // pinch
-        return Sym::None;                  // ambiguous: ignore
+    if (touching && reach > kPinchReach) {
+        if (upMRP >= 2) return Sym::K;     // ok sign (unchanged rule)
+        if (upMRP == 1) return Sym::None;  // ambiguous: ignore
     }
+    if (touching && upMRP == 0 && indexExt > kPinchIndexExt) return Sym::C;  // pinch, not a fist
     if (f[1] && f[2] && f[3] && f[4]) return Sym::O;
     if (f[1] && f[2] && !f[3] && !f[4]) return Sym::P;
     if (f[1] && !f[2] && !f[3] && !f[4]) return Sym::I;
