@@ -1,0 +1,156 @@
+# Vision project notes
+
+Design notes, decisions, current state and next steps. Last updated 23 December 2026, after the second long working session (in Claude Code). Written so it can be given to a new chat or session to bring an assistant up to speed: **read this file first.**
+
+## 1. The project in short
+
+**Vision** is an offline, hands-free control system for Windows, written in C++. Inputs: hand gestures (webcam), voice (microphone, wake word **"Vision"**), and later eye gaze. They feed a command router that triggers actions (key presses, mouse wheel, volume and mic control, opening apps, websites, files and web searches).
+
+**Why it exists:** it started as a gesture app because the user was tired of pressing arrow keys to scroll, then grew as they used it. After seeing an edit of the series *VisionQuest* they wanted a laptop they could control by voice, and combined the two. The name and wake word come from that.
+
+**The user's goals:** useful to them day to day, fully offline, and strong on a CV: clean modules, measured accuracy and latency, a demo video. They are comfortable with C++ but new to CMake and Windows APIs, so they want exact commands and step-by-step instructions.
+
+**Environment**
+- Windows laptop, 32 GB RAM, Intel integrated graphics. No usable GPU compute: everything runs on the CPU.
+- VS Code, MSVC (Visual Studio 18 Build Tools), vcpkg at `C:/dev/vcpkg` (OpenCV). Native C++ only; **no Python** (Python is not installed either).
+- **CMake is not on PATH.** It is the copy bundled with the Build Tools:
+  `C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe`.
+  The user was given a one-line command to add it to the user PATH; it may or may not have been run.
+- GitHub: `rajivadithyas-rgb/Vision` (the repository was renamed from `Hand-Gestures-Control`; the local remote now points at `Vision.git`). The local folder is still `C:\Users\rajiv\Projects\Hand-Gestures-Control`.
+- PowerShell is the terminal. Give commands one per line; multi-line pastes have broken before.
+
+## 2. Repository state (23 Dec 2026)
+
+- Branch **`vision`** holds all current work and is pushed: `b500421` (checkpoint) -> `636cabf` (combined app, set volume, new commands) -> `24da8bf` (modes, side panel, mic mute, search, open-file, echo guards).
+- **`main`** still holds only the original gesture app. Not yet done: tag it `v1-gestures`, then merge `vision` into `main`.
+- Local branch `backup/local-vision-787ed01` keeps an old local commit that only added the whisper model and a log; nothing in it is needed, so it can be deleted.
+- **The README is out of date** (it describes the version before this session: "Hey Vision", no modes, no search/file/mic commands, no echo guards). The user said not to update it during the session; it must be updated before the repo is shown to anyone.
+- Not in git, on purpose: `models/ggml-base.en.bin` (148 MB, over GitHub's limit; `scripts/setup.ps1` downloads it), `vision_log.csv` (contains spoken transcripts), `build/`.
+
+## 3. Architecture
+
+```
+inputs: webcam gestures | microphone | (later) gaze
+          -> command router (matching, safety gates)
+          -> actions: SendInput, ShellExecute, Core Audio (volume, mic mute)
+```
+
+**Voice path:** miniaudio (16 kHz mono) -> energy-based speech detector -> whisper.cpp `base.en` on CPU -> voice session (wake word, pause, confirmation, echo guards) -> command router -> action.
+
+**Threads in `vision.exe`:** main thread = camera loop + panel UI; voice worker thread = mic, detector, whisper, session; meter thread = samples the PC's output level every 20 ms (for the speaker guard).
+
+## 4. Programs
+
+All built with `cmake --build build --config Release` (outputs in `build\Release\`). Close a running exe before rebuilding it, or the link step fails with LNK1104.
+
+| Program | What it does | Starts |
+|---|---|---|
+| `vision` | Main app. Asks for a mode (gestures only / voice only / both) unless `--mode gestures\|voice\|both` is given. Shows a small panel docked bottom-right. | **Live** (`--dry-run` to start dry) |
+| `gesture` | Older gesture-only app with a full-size camera window. `vision --mode gestures` replaces it. | Live |
+| `vision_cli` | Voice only, in a console. | Dry run (`--live`) |
+| `stt_cli` | Speak **or type** a sentence (`t`) and see how it is decided. Used for testing matching without a microphone. | Dry run |
+| `accuracy_test` | Measures accuracy, wrong commands, false triggers; writes a CSV. Never runs commands. | - |
+
+`vision` options: `--mode`, `--dry-run`, `--fast` (shorter whisper window: much faster, more repetition loops), `--no-prompt`, `--vad X`, `--threads N`, `--log file.csv`.
+
+**The panel** (`app/vision.cpp`): camera image scaled to 400 px wide (gesture modes), voice status lines, and three buttons: **LIVE / DRY RUN**, **MIC ON / MIC MUTED**, **STOP**. It is always on top and uses `WS_EX_NOACTIVATE`, so it never takes the keyboard focus: keys from gestures and voice go to the window the user was using. (Before this, keys went to the camera window whenever it had focus, which is why gestures "only worked when the cursor was on the right tab".) Because it never has focus, its keyboard shortcuts (L, Esc) no longer work; use the buttons. Global keys: **Ctrl+Alt+Q** quit, **Ctrl+Alt+M** mic mute toggle (works in dry run too).
+
+## 5. Voice commands
+
+Say **"Vision"** then the command, in one go or with a pause (Vision beeps and waits up to 8 s).
+
+| Group | Commands (main phrases) |
+|---|---|
+| Volume, media | **set volume to N** (0-100: "volume 30 percent", "volume to thirty"), volume down, mute (speakers), play / pause, next song, previous song |
+| Windows, browser | show desktop, take a screenshot (Win+PrtSc, saved to Pictures\Screenshots), next tab / previous tab (Ctrl+PageDown / PageUp), close tab, scroll up / down |
+| Apps | open/launch/start Chrome, Edge, Firefox, VS Code, Notepad, Calculator, File Explorer, Settings, Task Manager |
+| Websites | open YouTube, open GitHub, open Gmail (default browser) |
+| Search (always Firefox) | "search for X", "google X", "look up X", "search in Firefox for X" (Google); "search YouTube for X"; "search GitHub for X" |
+| Files | "open file X", "open this file X", "run file X", "run program X": Desktop, Documents, Downloads, up to 3 folders deep. Programs/scripts/installers/shortcuts ask for a spoken **yes** first. |
+| Mic | "mute mic" (every app; no voice unmute because Vision can't hear while muted) |
+| Vision itself | "pause listening" / "resume listening" (no wake word needed to resume) |
+| Risky | lock computer (asks for "yes") |
+
+Volume up by voice was removed (replaced by set volume) at the user's request; volume down was kept.
+
+## 6. Gestures
+
+Shapes: O open palm, F fist, P peace, I point, C pinch, K OK sign. Arm: hold open palm 1 s. Disarm: hold fist 1 s (only when no sequence is half-entered). Hold 0.3 s per symbol; 1.5 s sequence timeout.
+
+Sequences: PO play/pause, PI next track, PF previous track, PC volume up, PK volume down, CI next tab (Ctrl+PageDown), CF previous tab (Ctrl+PageUp), CO Alt+Tab, CP back, CK refresh, OK show desktop, OI screenshot (Win+PrtSc), OC Esc, **OF mic mute on/off**, OP scroll mode (point up, pinch down, open palm exits). Copy/paste/undo are deliberately left out.
+
+## 7. Key technical details
+
+**whisper.cpp:** v1.7.5 via CMake `FetchContent`, static, CPU only. Greedy decoding, no temperature fallback (fallback made unclear audio very slow), 8 s abort timeout. **Token cap scales with clip length** (about 6 tokens per second + 8, between 12 and 64), which stops repetition loops early. The command list is given as `initial_prompt`, starting "Vision. Voice commands: ..." and ending with "pause listening, resume listening, yes, no". Number commands appear in it with "50" in place of the number.
+
+**Router gates** (`src/command_router.*`), all must hold: match score >= 0.90 (character edit-distance similarity), margin over the runner-up >= 0.05, whisper confidence >= 0.30, no-speech probability <= 0.60.
+
+**Three kinds of command:**
+- Fixed phrases: the whole cleaned sentence is compared with each phrase.
+- **Number commands:** phrases contain the word `num` ("set volume to num"). The spoken number (digits, "30%", "thirty", "twenty five", "a hundred") is replaced by `num` before comparing, then range-checked (`minNumber`/`maxNumber`).
+- **Text commands:** phrases are prefixes ("search for"); the first words are compared with the prefix and the rest is passed to `resolveText`, which returns a `TextAction` (label, run, optional confirm, or a reason to refuse). Text commands are only considered if no fixed command scores >= 0.90 (so "open file explorer" stays Explorer). Prefixes are listed longest first.
+
+**Text cleanup:** lowercase, drop punctuation, drop a leading wake word, drop "can/could/would/will you", drop fillers (please, um, uh, hmm, kindly, the).
+
+**Wake word:** "vision" as the first word, or with similarity >= 0.7 ("division", "version"), or one short word before a vision-like word ("a vision", "hey vision"). Only counts at the start of an utterance.
+
+**Echo and misfire guards** (`src/voice_session.*`, `src/voice_worker.*`):
+- **Speaker guard (strict mode):** a meter thread reads the PC's output peak (Core Audio `IAudioMeterInformation`) every 20 ms. If output was above 0.02 for at least 60 ms while the utterance was spoken (generous window; Vision's own beeps are excluded), the utterance is judged strictly: the wake word must be exactly "vision" and the match score >= 0.97. It measures what the PC sends to the speakers or headset, not what the mic hears, so with a headset it is stricter than needed (safe direction, chosen by the user). Threshold 0.02 is untuned.
+- **Repeat guard:** the same command (same label, e.g. "Set volume 30") is ignored if it ran less than 1.5 s earlier (timed by speech end, not decision time).
+- **Whisper loop guard:** if the transcript ends in a phrase repeated over and over (at least two more words after the first copy; the last copy may be cut off), only the first copy is kept and it is judged in strict mode. Log outcome prefix `loop_`. Example: "vision, rewistab, vision, rewistab, ..." -> "vision rewistab" -> rejected.
+
+**Other:**
+- Speech detector: 20 ms frames, threshold 3x the 95th percentile of 2 s of room noise (clamped 0.010-0.08), 60 ms to start, 500 ms silence to end, 300 ms lead-in, ignores blips under 0.35 s, cuts at 10 s.
+- Confirmation words: yes, yeah, yep, confirm, do it, sure, ok, okay. Anything else cancels.
+- Beeps: high on wake, higher on success, low on failure; the mic audio around a beep is drained.
+- `src/system_audio.*` (shared by gestures and voice): speaker volume, mic mute get/set/toggle, `OutputMeter`. Uses COM; links `ole32`.
+- `src/file_finder.*`: scans Desktop/Documents/Downloads via `SHGetKnownFolderPath` (OneDrive-redirected folders work), skips hidden folders, `node_modules`, `.git`, `build`, stops after 20000 entries; needs score >= 0.80 and a 0.05 lead over the next file.
+- `vision_log.csv` columns: t_ms, heard, confidence, no_speech, whisper_ms, response_ms, wake_phrase, outcome, model, fast, prompt, **speaker_audio**. Outcomes include `ran:`, `strict_ran:`, `loop_...`, `ignored_repeat:`, `ignored_unclear_wake_strict`, `paused`, `resumed`.
+- The gesture side (`sequence_engine.cpp`) and the voice side (`actions.cpp`) still each have their own key-sending code (both now send scan codes). Merging them is a planned cleanup.
+
+## 8. Measured and observed results
+
+`accuracy_test` (earlier session): 17 commands x 2 (34 trials) plus 6 ordinary sentences x 2 (12 trials), one speaker, `base.en`, 4 threads.
+
+| Run | Setup | Correct | Wrong command | Missed | False triggers |
+|---|---|---|---|---|---|
+| 1 | "Hey Vision, ..." prefix, early filter (conf gate 0.50) | 12/34 (35%) | 0 | 22 | 0/12 |
+| 2 | command only, filter fixed | 21/34 (62%) | 0 | 13 | 0/12 |
+| 3 | + command list as prompt | 31/34 (91%) | 0 | 3 | 0/12 |
+
+Caveats: small sample (31/34 is consistent with about 77-97%), one speaker, possible practice effect. The `accuracy_test` phrase list has changed since (set volume, open YouTube, open VS Code), so new runs are not directly comparable. The planned harder run (`--hard --reps 5`) has still not been done.
+
+Observed in `vision.exe` this session (from `vision_log.csv`):
+- Without `--fast`, with the camera running: whisper took 1.8-4.3 s per utterance, growing during the session (CPU shared with the hand models). With `--fast`: 0.2-0.55 s.
+- `--fast` produced whisper **repetition loops** ("vision, vision, vision, ..." x32). Now guarded (section 7). How often loops happen with and without `--fast` has not been measured.
+- Wake word misheard as "here's your" and "have a gentle" (with the old "Hey Vision"); the wake word is now just "Vision".
+- Commands that ran correctly by voice: open GitHub, set volume 30/70, screenshot, next/previous tab, search for youtube.
+- Not yet verified by the user: whether the speaker guard switches on during video playback (check `speaker_audio` in the log), the camera time per frame with whisper idle vs running (printed on exit).
+
+All matching and session changes were checked with typed sentences in `stt_cli` and a small throwaway test program that compiles `command_router.cpp` + `voice_session.cpp` alone (they have no Windows dependencies). Turning that into a real unit-test target is a next step.
+
+## 9. Decisions and preferences
+
+- **Ask before changing behaviour when a request is ambiguous** (the user asked for this). Offer clear options.
+- `vision.exe` starts **live**; the user prefers it. Risky commands still need a spoken "yes".
+- Mic: O->F gesture and Ctrl+Alt+M toggle the **Windows mic** (every app). Pausing Vision itself is voice only.
+- Search always opens in **Firefox** with Google (plus YouTube/GitHub variants). Files: documents open directly, programs ask first.
+- Echo guard: **stricter while audio plays, not blocked**.
+- No Python. Clean modules, measured numbers and a demo video matter because this is for a CV.
+- The user pastes screenshots of the terminal and the app; give exact one-line commands and ask for the first `error` line when something fails.
+
+## 10. Next steps (suggested order)
+
+1. **Make the repo presentable:** update the README (modes, wake word "Vision", all commands, guards, panel), tag `v1-gestures` on `main`, merge `vision` into `main`, add a short "why I built it" section.
+2. **Demo video** (60-90 s): gestures scrolling, voice commands, search, open file, mic mute, the guard rejecting a video's voice.
+3. **Unit tests + CI:** a test target for the router (numbers, text commands, loop collapse, wake word) and the session (pause, confirm, strict, repeat), run on GitHub Actions.
+4. **Bigger evaluation:** 200+ trials, 2-3 speakers, quiet vs video playing, normal vs `--fast`; accuracy, wrong commands, false triggers, latency, loop rate. Tune the speaker threshold from `speaker_audio` in the log.
+5. Merge the duplicate key-sending code into one shared layer.
+6. Spoken replies (Windows SAPI first, behind an interface).
+7. Faster wake word: a small keyword spotter before whisper (sherpa-onnx has a C++ API).
+8. Optional local LLM fallback for free phrasing (llama.cpp, 1-3B, 4-bit), limited to the known commands and the same gates.
+9. **Gaze mode** (largest piece; the most distinctive feature for the CV): gaze picks a rough region, the cursor snaps to the nearest clickable element (UI Automation), pinch or "click" clicks.
+
+## 11. Similar projects (for positioning)
+
+Parts exist elsewhere, but none found combining offline voice, hand-gesture sequences and gaze snapping to UI elements, in C++ on Windows: voice-to-claude, jarvis_dart, Whisper Studio, blackvoice, Node, Project Gameface (Google), Talon. Positioning for the CV: the integration, the safety guards and the measured engineering, not "first".

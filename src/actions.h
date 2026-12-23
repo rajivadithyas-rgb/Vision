@@ -1,0 +1,19 @@
+#pragma once
+// Things Vision can do on Windows. Everything is a no-op until setLive(true),
+// so you can test the whole voice pipeline without anything actually happening.
+#include <string>
+#include <vector>
+
+namespace actions {
+void setLive(bool live);
+bool isLive();
+void keyCombo(const std::vector<unsigned short>& virtualKeys);  // press all, release in reverse
+void scroll(int ticks);                                         // positive = up
+void open(const char* target);                                  // program name, URL or ms-settings:
+void lockScreen();
+bool setVolume(int percent);    // master volume 0-100 (also unmutes when percent > 0); false on failure
+bool muteMic();                 // mutes the default microphone for every app (Vision can't hear either)
+void openWith(const char* program, const std::string& args);  // e.g. firefox.exe + a URL
+void openPath(const std::wstring& path);                      // a file: opens it, or runs it if it is a program
+void beep(int freqHz, int ms);  // audible cue; plays even in dry-run (it is feedback, not an action)
+}

@@ -1,0 +1,59 @@
+#pragma once
+// The hands-free conversation logic, with no audio or Windows code in it (so it is easy to test).
+//   Idle -- "vision, <command>"     --> runs the command
+//   Idle -- "vision" alone          --> Awaiting: the next utterance is the command
+//   risky command                   --> AwaitingConfirm: say "yes" to run it
+#include <functional>
+#include <string>
+
+#include "command_router.h"
+
+class VoiceSession {
+public:
+    enum class State { Idle, Awaiting, AwaitingConfirm };
+
+    explicit VoiceSession(CommandRouter& router) : router_(router) {}
+
+    bool dryRun = true;                       // only changes the wording of log lines
+    int awaitMs = 8000;                       // how long Vision waits for the command / confirmation
+    std::function<void(const std::string&)> log;
+    std::function<void()> onWake;             // heard the wake phrase
+    std::function<void(bool)> onResult;       // true = ran something, false = rejected / cancelled
+
+    // Guards against sound that isn't you:
+    //  strict: set it for an utterance heard while the PC was playing audio (the mic may be hearing
+    //   the speakers). Then the wake word must be exactly "vision" and the command must match with
+    //   at least strictScore. Mishearings that are normally tolerated ("division") are rejected.
+    //  repeatGuardMs: the same command is not run twice within this time (echoes, double hearing).
+    //  A transcript where whisper repeated itself ("vision, next tab, vision, next tab, ...") is cut
+    //  to one copy and always judged strictly.
+    bool strict = false;
+    float strictScore = 0.97f;
+    int repeatGuardMs = 1500;
+
+    // Call once per transcribed utterance. nowMs is any steady clock in milliseconds.
+    void handle(const std::string& text, float confidence, float noSpeechProb, long long nowMs);
+    State state() const { return state_; }
+    bool paused() const { return paused_; }    // "pause listening": ignores everything but "resume listening"
+
+    // What happened to the most recent utterance (for logging):
+    std::string lastOutcome;     // e.g. "ran: Volume up", "ignored_no_wake", "rejected: ..."
+    bool lastHadWake = false;    // did the utterance contain the wake phrase?
+
+private:
+    void runCommand(const std::string& text, float conf, float noSpeech, long long nowMs);
+    void say(const std::string& s) { if (log) log(s); }
+    bool isRepeat(const MatchResult& r, long long nowMs) const;
+    void ran(const MatchResult& r, long long nowMs) { lastRanLabel_ = r.label(); lastRanMs_ = nowMs; }
+
+    CommandRouter& router_;
+    State state_ = State::Idle;
+    bool paused_ = false;
+    bool looped_ = false;          // this utterance was a whisper repetition loop (collapsed to one copy)
+    bool strictNow_ = false;       // strict for this utterance: strict || looped_
+    std::string prefix_;           // "expired_then_" when the listening window had just run out
+    long long deadlineMs_ = 0;
+    MatchResult pending_;
+    std::string lastRanLabel_;     // the last command that ran, for the repeat guard
+    long long lastRanMs_ = 0;
+};

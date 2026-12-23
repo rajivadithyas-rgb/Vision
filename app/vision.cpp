@@ -1,0 +1,280 @@
+// Vision: hand gestures and/or voice commands, with a small control panel on the side of the screen.
+//   vision [model] [--mode gestures|voice|both] [--dry-run] [--fast] [--no-prompt] [--vad X]
+//          [--threads N] [--log file]
+// Without --mode it asks which mode to start. Starts LIVE (commands really run); --dry-run turns that off.
+//
+// The panel stays on top and never takes the keyboard focus, so key presses from gestures and voice
+// always go to the window you were using (your browser, editor, ...). Its buttons:
+//   LIVE / DRY RUN   switch between really pressing keys and only showing what would happen
+//   MIC              mute / unmute the microphone for every app (same as Ctrl+Alt+M)
+//   STOP             quit Vision (same as Ctrl+Alt+Q from anywhere)
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <opencv2/opencv.hpp>
+
+#include <algorithm>
+#include <iomanip>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "gesture/gesture_pipeline.h"
+#include "system_audio.h"
+#include "voice_worker.h"
+
+#ifndef MODEL_DIR
+#define MODEL_DIR "models"
+#endif
+
+enum class Mode { Quit = 0, Gestures = 1, Voice = 2, Both = 3 };
+
+static const char* kPanel = "Vision";
+static const char* kPicker = "Vision - choose a mode";
+static constexpr int kPanelW = 400;  // panel width in pixels; the camera image is scaled to this
+
+static double median(std::vector<double> v) {
+    if (v.empty()) return 0.0;
+    std::sort(v.begin(), v.end());
+    return v[v.size() / 2];
+}
+
+static std::string clip(const std::string& s, size_t n) { return s.size() <= n ? s : s.substr(0, n - 3) + "..."; }
+
+static bool keyDown(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+
+// ---------------------------------------------------------------- buttons
+struct Button {
+    cv::Rect r;
+    int id = 0;
+};
+
+struct Clicks {
+    std::vector<Button> buttons;
+    int clicked = 0;  // id of the last clicked button, 0 = none
+};
+
+static void onMouse(int event, int x, int y, int, void* data) {
+    auto* c = static_cast<Clicks*>(data);
+    if (event != cv::EVENT_LBUTTONUP) return;
+    for (const auto& b : c->buttons)
+        if (b.r.contains(cv::Point(x, y))) c->clicked = b.id;
+}
+
+static void drawButton(cv::Mat& img, const cv::Rect& r, const std::string& text, const cv::Scalar& fill,
+                       double scale = 0.5) {
+    cv::rectangle(img, r, fill, cv::FILLED);
+    cv::rectangle(img, r, {230, 230, 230}, 1);
+    int base = 0;
+    const cv::Size ts = cv::getTextSize(text, cv::FONT_HERSHEY_SIMPLEX, scale, 1, &base);
+    cv::putText(img, text, {r.x + (r.width - ts.width) / 2, r.y + (r.height + ts.height) / 2},
+                cv::FONT_HERSHEY_SIMPLEX, scale, {255, 255, 255}, 1, cv::LINE_AA);
+}
+
+// ---------------------------------------------------------------- mode picker
+static Mode pickMode() {
+    const int W = 460, H = 300;
+    Clicks clicks;
+    clicks.buttons = {{{30, 70, 400, 52}, 1}, {{30, 132, 400, 52}, 2}, {{30, 194, 400, 52}, 3}};
+    cv::namedWindow(kPicker, cv::WINDOW_AUTOSIZE);
+    cv::setMouseCallback(kPicker, onMouse, &clicks);
+
+    bool focused = false;
+    while (true) {
+        cv::Mat img(H, W, CV_8UC3, cv::Scalar(40, 34, 30));
+        cv::putText(img, "Vision: choose a mode", {30, 45}, cv::FONT_HERSHEY_SIMPLEX, 0.8, {255, 255, 255}, 2, cv::LINE_AA);
+        drawButton(img, clicks.buttons[0].r, "1   Gestures only   (camera)", {120, 90, 40}, 0.6);
+        drawButton(img, clicks.buttons[1].r, "2   Voice only   (microphone)", {40, 110, 60}, 0.6);
+        drawButton(img, clicks.buttons[2].r, "3   Both   (camera + microphone)", {90, 60, 110}, 0.6);
+        cv::putText(img, "Click a mode or press 1, 2 or 3.  Esc to quit.", {30, 278}, cv::FONT_HERSHEY_SIMPLEX,
+                    0.45, {200, 200, 200}, 1, cv::LINE_AA);
+        cv::imshow(kPicker, img);
+        if (!focused) {  // bring it in front of the console so the keys 1/2/3 work
+            if (HWND h = FindWindowA(nullptr, kPicker)) SetForegroundWindow(h);
+            focused = true;
+        }
+        const int key = cv::waitKey(30) & 0xFF;
+        Mode m = Mode::Quit;
+        bool done = false;
+        if (key == '1' || clicks.clicked == 1) { m = Mode::Gestures; done = true; }
+        else if (key == '2' || clicks.clicked == 2) { m = Mode::Voice; done = true; }
+        else if (key == '3' || clicks.clicked == 3) { m = Mode::Both; done = true; }
+        else if (key == 27 || key == 'q') done = true;
+        else if (cv::getWindowProperty(kPicker, cv::WND_PROP_VISIBLE) < 1) done = true;  // closed with X
+        if (done) {
+            cv::destroyWindow(kPicker);
+            cv::waitKey(1);
+            return m;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- side panel window
+// Always on top, never takes the keyboard focus, not in the taskbar, docked bottom-right.
+static void dockPanel() {
+    HWND h = FindWindowA(nullptr, kPanel);
+    if (!h) return;
+    LONG_PTR ex = GetWindowLongPtrA(h, GWL_EXSTYLE);
+    SetWindowLongPtrA(h, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW);
+    RECT win{}, work{};
+    GetWindowRect(h, &win);
+    SystemParametersInfoA(SPI_GETWORKAREA, 0, &work, 0);
+    const int w = win.right - win.left, hgt = win.bottom - win.top;
+    SetWindowPos(h, HWND_TOPMOST, work.right - w - 8, work.bottom - hgt - 8, 0, 0,
+                 SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+}
+
+int main(int argc, char** argv) {
+    HWND startedFrom = GetForegroundWindow();  // the terminal; focus goes back to it after setup
+
+    VoiceWorker::Config cfg;
+    cfg.model = std::string(MODEL_DIR) + "/ggml-base.en.bin";
+    cfg.live = true;  // starts live; risky commands still ask for a spoken "yes"
+    Mode mode = Mode::Quit;
+    int positional = 0;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--live") cfg.live = true;
+        else if (a == "--dry-run") cfg.live = false;
+        else if (a == "--fast") cfg.fast = true;
+        else if (a == "--no-prompt") cfg.prompt = false;
+        else if (a == "--vad" && i + 1 < argc) cfg.vad = std::stof(argv[++i]);
+        else if (a == "--threads" && i + 1 < argc) cfg.threads = std::stoi(argv[++i]);
+        else if (a == "--log" && i + 1 < argc) cfg.logPath = argv[++i];
+        else if (a == "--mode" && i + 1 < argc) {
+            const std::string m = argv[++i];
+            mode = m == "gestures" ? Mode::Gestures : m == "voice" ? Mode::Voice : m == "both" ? Mode::Both : Mode::Quit;
+        }
+        else if (positional == 0) { cfg.model = a; ++positional; }
+    }
+
+    if (mode == Mode::Quit) mode = pickMode();
+    if (mode == Mode::Quit) return 0;
+    const bool useGestures = mode != Mode::Voice, useVoice = mode != Mode::Gestures;
+
+    disablePowerThrottling();
+    const std::string dir = MODEL_DIR;
+
+    std::unique_ptr<VoiceWorker> voice;
+    if (useVoice) {
+        std::cout << "Loading the speech model...\n";
+        voice = std::make_unique<VoiceWorker>(cfg);
+        std::string error;
+        if (!voice->start(error)) { std::cerr << error << "\n"; return 1; }
+    }
+    std::cout << "Mode: " << (useGestures && useVoice ? "gestures + voice" : useGestures ? "gestures only" : "voice only")
+              << ", " << (cfg.live ? "LIVE" : "DRY RUN") << ".  Stop with the STOP button or Ctrl+Alt+Q.\n";
+
+    std::vector<double> idleMs, busyMs;  // camera-loop time with and without whisper running
+    try {
+        std::unique_ptr<GesturePipeline> pipeline;
+        cv::VideoCapture cap;
+        if (useGestures) {
+            pipeline = std::make_unique<GesturePipeline>(dir);
+            if (!cap.open(0)) { std::cerr << "no camera\n"; if (voice) voice->stop(); return 1; }
+        }
+
+        cv::namedWindow(kPanel, cv::WINDOW_AUTOSIZE);
+        Clicks clicks;
+        cv::setMouseCallback(kPanel, onMouse, &clicks);
+
+        enum { kLive = 1, kMic = 2, kStop = 3 };
+        bool live = cfg.live, micMuted = false, hotkeyWasDown = false, docked = false;
+        int frameCount = 0;
+        cv::Mat frame, small;
+        while (true) {
+            // ---- input from anywhere: Ctrl+Alt+M mic, Ctrl+Alt+Q quit
+            const bool ctrlAlt = keyDown(VK_CONTROL) && keyDown(VK_MENU);
+            const bool hotkeyDown = ctrlAlt && keyDown('M');
+            if (hotkeyDown && !hotkeyWasDown) sysaudio::toggleMicMuted(micMuted);  // works in dry run too
+            hotkeyWasDown = hotkeyDown;
+            if (ctrlAlt && keyDown('Q')) break;
+            if (frameCount % 15 == 0) sysaudio::micMuted(micMuted);  // also catches the gesture and other apps
+
+            // ---- buttons
+            const int clicked = clicks.clicked;
+            clicks.clicked = 0;
+            if (clicked == kStop) break;
+            if (clicked == kLive) {
+                live = !live;
+                if (voice) voice->setLive(live);
+            }
+            if (clicked == kMic) sysaudio::toggleMicMuted(micMuted);
+
+            // ---- camera
+            cv::Mat panel;
+            if (useGestures) {
+                if (!cap.read(frame)) break;
+                const bool busy = voice && voice->busy();
+                pipeline->process(frame, live, 50);
+                (busy ? busyMs : idleMs).push_back(pipeline->frameMs());
+                cv::resize(frame, small, {kPanelW, frame.rows * kPanelW / frame.cols}, 0, 0, cv::INTER_AREA);
+                panel = small;
+            } else {
+                panel = cv::Mat(44, kPanelW, CV_8UC3, cv::Scalar(30, 30, 30));
+                cv::putText(panel, "VISION  (voice only)", {10, 28}, cv::FONT_HERSHEY_SIMPLEX, 0.6,
+                            live ? cv::Scalar(0, 255, 0) : cv::Scalar(0, 255, 255), 1, cv::LINE_AA);
+            }
+
+            // ---- voice lines under it
+            const int voiceH = voice ? 66 : 0, buttonsH = 46;
+            const int top = panel.rows;
+            cv::Mat canvas;
+            cv::copyMakeBorder(panel, canvas, 0, voiceH + buttonsH, 0, 0, cv::BORDER_CONSTANT, cv::Scalar(30, 30, 30));
+            const size_t maxChars = 46;
+            if (voice) {
+                const VoiceStatus st = voice->status();
+                const std::string phase = micMuted ? "MIC MUTED" : st.phase;
+                const cv::Scalar col = micMuted ? cv::Scalar(0, 0, 255)
+                                     : st.phase == "listening" ? cv::Scalar(0, 255, 0) : cv::Scalar(0, 255, 255);
+                cv::putText(canvas, clip("VOICE: " + phase, maxChars), {8, top + 18}, cv::FONT_HERSHEY_SIMPLEX, 0.45, col, 1, cv::LINE_AA);
+                cv::putText(canvas, clip("heard: \"" + st.heard + "\"", maxChars), {8, top + 38}, cv::FONT_HERSHEY_SIMPLEX, 0.42, {255, 255, 255}, 1, cv::LINE_AA);
+                cv::putText(canvas, clip(st.outcome, maxChars), {8, top + 58}, cv::FONT_HERSHEY_SIMPLEX, 0.42, {200, 200, 200}, 1, cv::LINE_AA);
+            }
+
+            // ---- buttons row
+            const int by = top + voiceH + 6, bw = (kPanelW - 8 * 4) / 3, bh = buttonsH - 12;
+            clicks.buttons = {{{8, by, bw, bh}, kLive}, {{16 + bw, by, bw, bh}, kMic}, {{24 + 2 * bw, by, bw, bh}, kStop}};
+            drawButton(canvas, clicks.buttons[0].r, live ? "LIVE" : "DRY RUN", live ? cv::Scalar(40, 140, 40) : cv::Scalar(30, 130, 160));
+            drawButton(canvas, clicks.buttons[1].r, micMuted ? "MIC MUTED" : "MIC ON", micMuted ? cv::Scalar(30, 30, 180) : cv::Scalar(90, 90, 90));
+            drawButton(canvas, clicks.buttons[2].r, "STOP", {40, 40, 200});
+
+            cv::imshow(kPanel, canvas);
+            const int key = cv::waitKey(useGestures ? 1 : 30) & 0xFF;  // the panel rarely has focus; keys are a bonus
+            if (key == 27 || key == 'q') break;
+            if (key == 'l' || key == 'L') {
+                live = !live;
+                if (voice) voice->setLive(live);
+            }
+
+            if (!docked) {  // after the first frame the window exists: dock it and give focus back
+                dockPanel();
+                if (startedFrom && IsWindow(startedFrom)) SetForegroundWindow(startedFrom);
+                docked = true;
+            }
+            ++frameCount;
+            if (frameCount > 10 && cv::getWindowProperty(kPanel, cv::WND_PROP_VISIBLE) < 1) break;  // closed with X
+        }
+    } catch (const cv::Exception& e) {
+        std::cerr << "OpenCV error: " << e.what() << "\n"
+                  << "Check that both .onnx files are in: " << dir << "\n";
+    }
+    cv::destroyAllWindows();
+
+    std::cout << std::fixed << std::setprecision(1) << "\n";
+    if (voice) {
+        voice->stop();
+        const VoiceStatus st = voice->status();
+        std::cout << "Voice: " << st.utterances << " utterances, " << st.wakes << " wake phrases, " << st.ran
+                  << " commands run, " << st.strict << " heard while the PC played sound (strict mode)\n";
+    }
+    if (useGestures)
+        std::cout << "Camera model time per frame: median " << median(idleMs) << " ms with whisper idle ("
+                  << idleMs.size() << " frames)"
+                  << (useVoice ? ", " + std::to_string((int)median(busyMs)) + " ms while whisper ran (" +
+                                     std::to_string(busyMs.size()) + " frames)"
+                               : std::string())
+                  << "\n";
+    return 0;
+}

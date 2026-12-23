@@ -1,0 +1,185 @@
+#include "voice_session.h"
+
+#include <algorithm>
+#include <cctype>
+#include <iomanip>
+#include <sstream>
+
+static std::string two(float v) {
+    std::ostringstream o;
+    o << std::fixed << std::setprecision(2) << v;
+    return o.str();
+}
+
+// Pausing only stops Vision acting on what it hears; the microphone stays on for other apps.
+static const char* kPause[] = {"pause listening", "stop listening", "go to sleep", "pause vision", "stop vision"};
+static const char* kResume[] = {"resume listening", "start listening", "continue listening", "wake up",
+                                "resume vision"};
+
+template <size_t N>
+static bool saidOneOf(const std::string& text, const char* (&phrases)[N]) {
+    const std::string n = CommandRouter::normalize(text);
+    for (const char* p : phrases)
+        if (CommandRouter::similarity(n, p) >= 0.90f) return true;
+    return false;
+}
+
+bool VoiceSession::isRepeat(const MatchResult& r, long long nowMs) const {
+    return !lastRanLabel_.empty() && r.label() == lastRanLabel_ && nowMs - lastRanMs_ < repeatGuardMs;
+}
+
+// strict wake check: the first word must be exactly "vision" (no "division", no "a vision")
+static bool exactWake(const std::string& text) {
+    std::string t;
+    for (unsigned char c : text) t += std::isalnum(c) ? (char)std::tolower(c) : ' ';
+    std::istringstream is(t);
+    std::string first;
+    is >> first;
+    return first == "vision";
+}
+
+void VoiceSession::runCommand(const std::string& text, float conf, float noSpeech, long long nowMs) {
+    if (saidOneOf(text, kPause)) {
+        paused_ = true;
+        state_ = State::Idle;
+        say("Paused. Say \"resume listening\" to continue.");
+        lastOutcome = prefix_ + "paused";
+        if (onResult) onResult(true);
+        return;
+    }
+    if (saidOneOf(text, kResume)) {
+        state_ = State::Idle;
+        say("Already listening.");
+        lastOutcome = prefix_ + "already_listening";
+        if (onResult) onResult(true);
+        return;
+    }
+
+    // while the speakers were playing, or whisper repeated itself, only near-perfect matches count
+    const float normalScore = router_.minScore;
+    if (strictNow_) router_.minScore = std::max(normalScore, strictScore);
+    MatchResult r = router_.match(text, conf, noSpeech);
+    router_.minScore = normalScore;
+    if (r.accepted && strictNow_) prefix_ += "strict_";
+    if (!r.accepted && strictNow_ && r.score >= normalScore)
+        r.reason += looped_ ? " (stricter: whisper repeated itself)" : " (stricter while the PC is playing sound)";
+    if (r.accepted) r.needsConfirm = r.cmd->confirm || r.action.confirm;
+
+    if (r.accepted && isRepeat(r, nowMs)) {
+        say("Ignored: \"" + r.label() + "\" just ran (repeat guard)");
+        lastOutcome = prefix_ + "ignored_repeat: " + r.label();
+        state_ = State::Idle;
+        return;
+    }
+
+    if (r.accepted && !r.needsConfirm) {
+        router_.execute(r);
+        ran(r, nowMs);
+        say("RAN: " + r.label() + (dryRun ? "   [dry run: nothing was sent]" : ""));
+        lastOutcome = prefix_ + "ran: " + r.label();
+        state_ = State::Idle;
+        if (onResult) onResult(true);
+    } else if (r.accepted && r.needsConfirm) {
+        pending_ = r;
+        state_ = State::AwaitingConfirm;
+        deadlineMs_ = nowMs + awaitMs;
+        say("Run \"" + r.label() + "\"?  Say yes to confirm.");
+        lastOutcome = prefix_ + "confirm_asked: " + r.label();
+    } else {
+        std::string msg = "Didn't catch a command: " + r.reason;
+        if (r.cmd) msg += "  (closest: " + r.cmd->name + ", score " + two(r.score) + ")";
+        say(msg);
+        lastOutcome = prefix_ + "rejected: " + r.reason;
+        state_ = State::Idle;
+        if (onResult) onResult(false);
+    }
+}
+
+void VoiceSession::handle(const std::string& heard, float conf, float noSpeech, long long nowMs) {
+    lastOutcome.clear();
+    prefix_.clear();
+
+    // Whisper's repetition loop ("vision, next tab, vision, next tab, vision, ne"): keep one copy and
+    // judge it strictly, because the transcript is already known to be unreliable.
+    std::string once;
+    looped_ = CommandRouter::collapseRepeats(heard, once);
+    const std::string& text = looped_ ? once : heard;
+    strictNow_ = strict || looped_;
+    if (looped_) prefix_ = "loop_";
+
+    if (state_ != State::Idle && nowMs > deadlineMs_) {
+        say("(listening window expired)");
+        state_ = State::Idle;
+        prefix_ += "expired_then_";
+    }
+
+    std::string rest;
+    const bool hasWake = CommandRouter::splitWake(text, rest);
+    lastHadWake = hasWake;
+
+    // Paused: only "resume listening" does anything. The wake phrase is optional here, because
+    // resuming is harmless and whisper sometimes mishears "Vision".
+    if (paused_) {
+        if (saidOneOf(hasWake ? rest : text, kResume)) {
+            paused_ = false;
+            state_ = State::Idle;
+            say("Listening again.");
+            lastOutcome = "resumed";
+            if (onResult) onResult(true);
+        } else {
+            say("(paused) ignored: \"" + text + "\"");
+            lastOutcome = "ignored_paused";
+        }
+        return;
+    }
+
+    if (state_ == State::AwaitingConfirm) {
+        const std::string n = CommandRouter::normalize(text);
+        const bool yes = n == "yes" || n == "yeah" || n == "yep" || n == "confirm" || n == "do it" ||
+                         n == "sure" || n == "ok" || n == "okay";
+        if (yes) {
+            router_.execute(pending_);
+            ran(pending_, nowMs);
+            say("RAN: " + pending_.label() + (dryRun ? "   [dry run: nothing was sent]" : ""));
+            lastOutcome = "confirmed_ran: " + pending_.label();
+        } else {
+            say("Cancelled.");
+            lastOutcome = "cancelled";
+        }
+        state_ = State::Idle;
+        if (onResult) onResult(yes);
+        return;
+    }
+
+    if (state_ == State::Idle) {
+        if (!hasWake) {
+            say("ignored (no wake phrase): \"" + text + "\"");
+            lastOutcome = prefix_ + "ignored_no_wake";
+            return;
+        }
+        if (strictNow_ && !exactWake(text)) {  // strict: "division" or "a vision" is not enough
+            say(std::string("ignored (wake word not clear") + (looped_ ? " in a repeated transcript" : " while the PC is playing sound") + "): \"" + text + "\"");
+            lastOutcome = prefix_ + "ignored_unclear_wake_strict";
+            return;
+        }
+        if (onWake) onWake();
+        if (CommandRouter::normalize(rest).empty()) {  // "vision" on its own
+            state_ = State::Awaiting;
+            deadlineMs_ = nowMs + awaitMs;
+            say("Listening...");
+            lastOutcome = prefix_ + "wake_listening";
+            return;
+        }
+        runCommand(rest, conf, noSpeech, nowMs);
+        return;
+    }
+
+    // Awaiting: this utterance should be the command (it may repeat the wake phrase first)
+    const std::string cmdText = hasWake ? rest : text;
+    if (CommandRouter::normalize(cmdText).empty()) {
+        deadlineMs_ = nowMs + awaitMs;
+        lastOutcome = "wake_again_waiting";
+        return;
+    }
+    runCommand(cmdText, conf, noSpeech, nowMs);
+}

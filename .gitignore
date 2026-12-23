@@ -1,11 +1,11 @@
-cd C:\Users\rajiv\Projects\gestures
-@"
+# build output
 build/
-build2/
-out/
-*.exe
-*.obj
-*.pdb
-models/*.onnx
-.vscode/
-"@ | Set-Content -Encoding ascii .gitignore
+.vs/
+
+# big model files: download with scripts/setup.ps1 (the small .onnx models are fine to commit)
+models/*.bin
+
+# generated logs: they contain what you said out loud
+vision_log.csv
+accuracy_results.csv
+*.log

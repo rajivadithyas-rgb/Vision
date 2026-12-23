@@ -1,125 +1,171 @@
-# Hand Gesture Control (C++)
+# Vision
 
-Control your Windows PC with hand gestures from a webcam. The app tracks one hand with MediaPipe's palm detector and hand landmark models (run through OpenCV DNN in plain C++), turns the hand shape into one of six symbols, and treats short **sequences** of symbols as commands: media keys, browser tabs, window switching and scrolling.
+Offline hand-gesture and voice control for Windows, written in C++. Everything runs on the CPU, with no cloud services.
 
-No single gesture triggers an action by accident. The app ignores you until you arm it, and a sequence that doesn't match a command is cancelled immediately.
+Say **"Vision, set volume to 30"**, **"Vision, search YouTube for lofi music"** or **"Vision, open file report"**, or scroll a page by pointing at the webcam. Gestures and voice can run alone or together, from a small control panel that stays out of the way.
 
-<!-- Add a demo GIF here, for example: ![demo](docs/demo.gif) -->
+## Why I built it
 
-## How this was built
+It started with scrolling. I was tired of reaching for the arrow keys, so I built a webcam gesture app to scroll and control media hands-free, and kept adding gestures as I used it. Then, after watching an edit of the series *VisionQuest*, I wanted a laptop I could simply talk to, so I added offline voice control and combined the two into one program, named after the series. Most of the work since has gone into making it **reliable**: measuring accuracy and building guards so it does not run a command you did not give.
 
-This project was built with AI assistance. Most of the code was written with Claude (Anthropic). I chose the gesture alphabet and the command table, set up the build on my machine, and tested and tuned it on my own camera. The hand-tracking pipeline is a C++ port of the reference implementation in the OpenCV Zoo (see [Credits](#credits)).
+## What it does
 
-## How it works
+**Gestures.** A webcam tracks one hand (MediaPipe palm detection and hand landmarks, run with OpenCV DNN) and recognises six hand shapes. Short sequences of shapes trigger actions: media keys, tabs, screenshot, scrolling, mic mute.
 
-1. **Palm detector** (192x192 ONNX model): finds the most likely palm in the frame and gives 7 key points.
-2. **Rotate and crop**: the palm key points give the hand's tilt, so the hand is rotated upright and cropped.
-3. **Hand landmark model** (224x224 ONNX model): returns 21 landmarks for the hand. The code maps them back onto the camera frame.
-4. **Finger rules**: simple geometry on the landmarks (is each fingertip farther from the wrist than its middle joint, how close are the thumb and index tips) gives a finger pattern.
-5. **Symbols**: the pattern becomes one of six symbols. A symbol counts once it wins 4 of the last 5 frames and is held for 0.3 s.
-6. **Sequence engine**: symbols are collected into a short sequence and looked up in a command table. A sequence that can't lead to any command is cancelled right away; a half-entered one is dropped after 1.5 s.
-7. **Input**: matching commands are sent to Windows with `SendInput`.
+**Voice.** The microphone feeds [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`base.en`, CPU only). Commands start with the wake word **"Vision"**. A command only runs when the match is clear; ordinary speech, and sound from videos or music, does nothing.
 
-## Gestures
+**Control panel.** A small always-on-top panel in the bottom-right corner shows the camera, what Vision heard and what it did, with three buttons: **LIVE / DRY RUN**, **MIC**, **STOP**. It never takes the keyboard focus, so key presses from gestures and voice always reach the window you are using.
 
-| Letter | Gesture | Fingers |
-|---|---|---|
-| `O` | Open palm | index, middle, ring and pinky up |
-| `F` | Fist | all four fingers down |
-| `P` | Peace | index and middle up |
-| `I` | Point | index only |
-| `C` | Pinch | thumb tip touches index tip, other fingers down |
-| `K` | OK sign | thumb tip touches index tip, other three fingers up |
+## Running it
 
-## Using it
+```
+.\build\Release\vision.exe
+```
 
-- **Arm:** hold an open palm for 1 second. Nothing else is recognized until the app is armed.
-- **Disarm:** hold a fist for 1 second.
-- **Commands:** while armed, make two symbols in a row (hold each for about 0.3 s).
+It asks for a mode: **Gestures only**, **Voice only**, or **Both**. Skip the question with `--mode gestures`, `--mode voice` or `--mode both`.
 
-| Sequence | Action |
+- It starts **live** (commands really run). Use `--dry-run`, or the LIVE button, to only show what would happen.
+- **Ctrl+Alt+Q** quits from anywhere; **Ctrl+Alt+M** mutes or unmutes the microphone from anywhere.
+- `--fast` makes whisper several times faster (about 0.3 s instead of 1.5-3 s per command) at some cost in reliability.
+
+## Voice commands
+
+Say "Vision" and the command in one go, or say "Vision", wait for the beep, then say the command.
+
+| Group | Examples |
 |---|---|
-| `P O` | Play / pause |
-| `P I` / `P F` | Next / previous track |
-| `P C` / `P K` | Volume up / down |
-| `C I` / `C F` | Next / previous browser tab |
-| `C O` | Alt+Tab |
-| `C P` | Back (Alt+Left) |
-| `C K` | Refresh (F5) |
-| `O K` | Show desktop (Win+D) |
-| `O I` | Screenshot (Win+Shift+S) |
-| `O C` | Esc |
-| `O P` | Scroll mode |
+| Volume and media | set volume to 30 (0-100, also "volume 30 percent", "volume to thirty"), volume down, mute, play / pause, next song, previous song |
+| Windows and browser | show desktop, take a screenshot, next tab, previous tab, close tab, scroll up, scroll down |
+| Apps | open Chrome, Edge, Firefox, VS Code, Notepad, Calculator, File Explorer, Settings, Task Manager |
+| Websites | open YouTube, open GitHub, open Gmail |
+| Web search (Firefox) | search for black holes, google relativity, look up C++ vectors, search YouTube for lofi music, search GitHub for whisper cpp |
+| Files | open file report, run file setup: looks in Desktop, Documents and Downloads. Programs and scripts ask for a spoken "yes" first. |
+| Microphone | mute mic (unmute with Ctrl+Alt+M, the MIC button, or the open palm -> fist gesture) |
+| Vision itself | pause listening, resume listening |
+| Asks first | lock computer (runs only after you say "yes") |
 
-**Scroll mode:** hold a point to scroll up, hold a pinch to scroll down, and hold an open palm to leave the mode.
+## Hand gestures
 
-The command table lives in the `SequenceEngine` constructor in `main.cpp`, so it is easy to change.
+Six shapes: **O** open palm, **F** fist, **P** peace sign, **I** pointing, **C** pinch, **K** OK sign.
 
-### Controls window
+- **Arm:** hold an open palm for 1 second. **Disarm:** hold a fist for 1 second.
+- No single gesture triggers anything. Hold a shape for 0.3 s to enter it, then a second one within 1.5 s.
 
-A small `controls` window has two sliders:
-- **Scroll speed:** 0.2 to 20 wheel ticks per second.
-- **Keys 0=dry 1=live:** at 0 (the default) the app recognizes sequences and names them on screen, but sends nothing. Move it to 1 to send real keys. Practice in dry-run mode first.
+| Sequence | Action | Sequence | Action |
+|---|---|---|---|
+| P then O | Play / pause | C then I | Next tab |
+| P then I | Next track | C then F | Previous tab |
+| P then F | Previous track | C then O | Alt+Tab |
+| P then C | Volume up | C then P | Back |
+| P then K | Volume down | C then K | Refresh |
+| O then K | Show desktop | O then I | Screenshot |
+| O then C | Esc | O then F | Mic mute on / off |
+| O then P | Scroll mode | | |
 
-### Quitting
+**Scroll mode:** point to scroll up, pinch to scroll down, open palm to leave.
 
-Press `q` or Esc in the camera window, close the window, or press `Ctrl+Alt+Q` from anywhere.
-
-## Requirements
-
-- Windows 10 or 11 and a webcam
-- Visual Studio Build Tools with the "Desktop development with C++" workload (MSVC and CMake)
-- [vcpkg](https://github.com/microsoft/vcpkg)
-- OpenCV 4 with the `dnn` module
+## How it avoids wrong commands
 
 ```
-vcpkg install "opencv4[core,dnn,highgui,jpeg,png,dshow,msmf,win32ui,thread]:x64-windows"
+microphone -> speech detector -> whisper.cpp -> wake word -> guards -> command router -> action
 ```
 
-## Models
+1. **Speech detector.** Calibrates on 2 s of room noise, then cuts the audio into utterances.
+2. **Whisper,** given the list of commands as context, which makes it mishear them far less (see results).
+3. **Command router.** Cleans the text ("can you", "please" and similar are dropped) and compares it with every known phrase by edit distance. A command runs only if the best match scores at least **0.90**, beats the runner-up by **0.05**, whisper's confidence is at least **0.30** and its no-speech estimate is at most **0.60**.
+4. **Guards against sound that is not you:**
+   - **Speaker guard.** Vision measures the PC's own audio output. If a video or song was playing while it heard a command, it becomes strict: the wake word must be exactly "Vision" and the match near-perfect (0.97).
+   - **Whisper loop guard.** Whisper sometimes repeats itself ("vision, next tab, vision, next tab, ..."). Its output is capped to what fits the clip, and a repeating transcript is cut to one copy and judged strictly.
+   - **Repeat guard.** The same command is not run twice within 1.5 s.
+   - **Confirmation.** Locking the computer and running programs need a spoken "yes".
 
-Download these two ONNX files into a `models/` folder in the project root (check the license on each page):
+## Results
 
-- Palm detection: <https://huggingface.co/opencv/palm_detection_mediapipe> (`palm_detection_mediapipe_2023feb.onnx`)
-- Hand landmarks: <https://huggingface.co/opencv/handpose_estimation_mediapipe> (`handpose_estimation_mediapipe_2023feb.onnx`)
+`accuracy_test` on 17 commands (2 repetitions each, 34 trials) and 6 ordinary sentences (2 each, 12 trials). One speaker, `base.en`, 4 threads, CPU.
 
-The models are not included in this repository.
+| Run | Setup | Correct | Wrong command | Missed | False triggers |
+|---|---|---|---|---|---|
+| 1 | With a wake-phrase prefix, early filter | 12/34 (35%) | 0 | 22 | 0/12 |
+| 2 | Command only, filter fixed | 21/34 (62%) | 0 | 13 | 0/12 |
+| 3 | Same as 2, plus the command list given to whisper | **31/34 (91%)** | **0** | 3 | **0/12** |
 
-## Build and run
+- **How much to trust these numbers.** The test set is small: 31 of 34 is consistent with a true rate anywhere from about 77% to 97%, and zero wrong commands in 34 trials only shows the rate is probably below 10%. One speaker; runs 2 and 3 were done in one session. A larger evaluation (more speakers, background audio, `--fast` vs normal) is planned.
+- **Speed.** Whisper takes about 1.3 s per command on its own, and 2-4 s while the hand models share the CPU. With `--fast` it takes about 0.2-0.5 s, but repetition loops become more common (they are caught by the loop guard).
+- **Known limits.** Single short words ("mute", "yes") are the least reliable. Only listed phrasings work: "gonna play some music" is rejected. The speaker guard measures what the PC plays, not what the microphone hears, so with headphones it is stricter than it needs to be.
 
+## Build
+
+**Requirements:** Windows 10/11, Visual Studio Build Tools (MSVC), CMake 3.16 or newer (the copy included with the Build Tools works), Git, and [vcpkg](https://github.com/microsoft/vcpkg) with OpenCV (`vcpkg install opencv:x64-windows`).
+
+**First time:** run `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1`. It downloads `miniaudio.h` and the whisper model if they are missing.
+
+**Files you need in place**
+- `models/palm_detection_mediapipe_2023feb.onnx` and `models/handpose_estimation_mediapipe_2023feb.onnx` (included; from the [OpenCV Zoo](https://github.com/opencv/opencv_zoo)).
+- `models/ggml-base.en.bin` (about 147 MB, not stored in git):
+  ```
+  Invoke-WebRequest -Uri "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin" -OutFile "models\ggml-base.en.bin"
+  ```
+- whisper.cpp is downloaded by CMake the first time you configure.
+
+**Configure and build** (use your own vcpkg path)
 ```
 cmake -B build -DCMAKE_TOOLCHAIN_FILE=C:/dev/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows
 cmake --build build --config Release
-.\build\Release\gesture.exe
+```
+Always use the **Release** configuration; Debug is many times slower. Close a running program before rebuilding it.
+
+**Other programs** in `build\Release\`:
+
+| Program | What it is |
+|---|---|
+| `gesture` | The original gesture-only app with a full-size camera window (starts live) |
+| `vision_cli` | Voice only, in a console (dry run unless `--live`) |
+| `stt_cli` | Speak or type a sentence and see exactly how it is decided (dry run) |
+| `accuracy_test` | Measures accuracy, wrong commands and false triggers; writes a CSV; never runs commands |
+
+`vision` writes `vision_log.csv`: every utterance, what was heard, the decision, timings, and whether the PC was playing sound. It contains what you said, so it is not committed.
+
+## Project layout
+
+```
+app/vision.cpp             main program: mode picker, control panel, camera loop
+main.cpp                   original gesture-only app
+gesture/
+  hand_tracker.h           palm detector + 21 hand landmarks (OpenCV DNN)
+  gestures.*               finger logic and the six shapes
+  sequence_engine.*        arming, sequences, scroll mode
+  gesture_pipeline.*       one camera frame in, gesture state and on-screen display out
+src/
+  audio_capture.*          microphone capture (miniaudio)
+  utterance_detector.*     cuts the audio stream into utterances
+  stt.*                    whisper.cpp wrapper
+  command_router.*         text cleanup, fixed / number / text commands, matching, gates, loop detection
+  voice_session.*          wake word, pause, confirmation, strict mode, repeat guard
+  voice_worker.*           the whole voice side on its own thread, plus the speaker meter
+  default_commands.*       the command list
+  actions.*                key presses, opening apps, files and URLs
+  system_audio.*           speaker volume, mic mute, output meter (Windows Core Audio)
+  file_finder.*            finds a file by its spoken name
+tools/                     vision_cli, stt_cli, accuracy_test
+scripts/setup.ps1          downloads miniaudio.h and the whisper model
+results/                   accuracy runs
+docs/PROJECT_NOTES.md      design notes, decisions and next steps
+models/                    hand models in git; whisper model downloaded
 ```
 
-Change the vcpkg path to wherever you cloned it. Use a Release build: a Debug build is much slower.
+## Roadmap
 
-## Known limitations
+1. Demo video.
+2. Unit tests for the router and voice session, run automatically on GitHub.
+3. A larger evaluation: more speakers, background audio, `--fast` vs normal, latency.
+4. One shared key-sending layer for gestures and voice.
+5. Spoken replies, and a faster dedicated wake-word detector.
+6. **Gaze mode:** gaze picks a rough screen region, the cursor snaps to the nearest clickable element (UI Automation), and a pinch or a spoken "click" does the click.
 
-- Recognition is somewhat slow and unreliable. Both models run on every frame on the CPU, and the finger rules are simple.
-- Pinch and OK sign are the shakiest symbols. `kPinchDist` and `kPinchReach` at the top of `main.cpp` were tuned on one camera and may need adjusting; the on-screen `pinch` and `reach` values help with that.
-- Only one hand is tracked.
-- Windows only. Keys go to whichever window has focus, and Windows ignores injected input for windows running as administrator.
-- Once armed, the app stays armed until you disarm it. Holding an open palm to the camera for a second arms it, so keep an eye on the `ARMED` label.
-- Plain hand shapes only: no swipes or other motion gestures yet.
-
-## Troubleshooting
-
-- **The exe is blocked on launch:** Windows Smart App Control blocks unsigned programs that you build yourself. It can be turned off in Windows Security, but it can't be turned back on without resetting Windows, so decide for yourself.
-- **"Can't read ONNX file":** a model is missing, in the wrong folder, or a broken download. Check that both files are in `models/` and are a few MB each.
-- **The camera window is black or "no camera":** close other apps that use the webcam, and check Settings > Privacy & security > Camera.
-
-## Ideas for later
-
-- Dictation with whisper.cpp, started and stopped by a gesture
-- Record-and-train custom gestures
-- Skip the palm detector while the hand is already being tracked, to speed it up
-- A "bunch" gesture (all fingertips together)
+The original gesture-only version is tagged [`v1-gestures`](../../tree/v1-gestures).
 
 ## Credits
 
-- Palm detection and hand landmark models: Google [MediaPipe](https://github.com/google-ai-edge/mediapipe), via the ONNX conversions in the [OpenCV Zoo](https://github.com/opencv/opencv_zoo).
-- The pre- and post-processing here (anchors, box decoding, rotated crop, landmark mapping) is ported to C++ from the OpenCV Zoo reference implementation (Apache 2.0).
-- [OpenCV](https://opencv.org/) for vision and DNN inference.
-- Code written with the help of Claude (Anthropic).
+- Hand detection and landmark models: MediaPipe, via the [OpenCV Zoo](https://github.com/opencv/opencv_zoo).
+- Speech recognition: [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Audio capture: [miniaudio](https://github.com/mackron/miniaudio).
+- Developed with assistance from Claude.
