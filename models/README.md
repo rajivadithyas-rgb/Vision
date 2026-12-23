@@ -1,12 +1,9 @@
 # models
 
-Files needed here:
+None of the model files are stored in git. Run `scripts\setup.ps1` from the project root to download them:
 
-| File | What for | In git? |
+| File | What for | Source |
 |---|---|---|
-| `palm_detection_mediapipe_2023feb.onnx` | hand detection | yes (small) |
-| `handpose_estimation_mediapipe_2023feb.onnx` | 21 hand landmarks | yes (small) |
-| `ggml-base.en.bin` | speech recognition (whisper `base.en`, about 147 MB) | no, download it |
-
-The two `.onnx` files come from the OpenCV Zoo (https://github.com/opencv/opencv_zoo).
-`scripts\setup.ps1` downloads the whisper model and tells you which files are missing.
+| `palm_detection_mediapipe_2023feb.onnx` | hand detection | [OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/palm_detection_mediapipe), Apache 2.0 |
+| `handpose_estimation_mediapipe_2023feb.onnx` | 21 hand landmarks | [OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/handpose_estimation_mediapipe), Apache 2.0 |
+| `ggml-base.en.bin` | speech recognition (whisper `base.en`, about 147 MB) | [whisper.cpp models on Hugging Face](https://huggingface.co/ggerganov/whisper.cpp) |

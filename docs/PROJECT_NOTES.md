@@ -25,7 +25,7 @@ Design notes, decisions, current state and next steps. Last updated 23 December 
 - **`main`** now matches `vision`: `vision` was merged into it (`0f64fd7`) and pushed. The tag `v1-gestures` (on `03a3c86`) keeps the original gesture-only version. Keep working on `vision` and merge into `main` when a piece is finished.
 - Local branch `backup/local-vision-787ed01` keeps an old local commit that only added the whisper model and a log; nothing in it is needed, so it can be deleted.
 - **The README is up to date** (rewritten 23 Dec 2026: modes, panel, all commands, gestures, guards, results, build, layout, roadmap, why it was built). Update it when features change.
-- Not in git, on purpose: `models/ggml-base.en.bin` (148 MB, over GitHub's limit; `scripts/setup.ps1` downloads it), `vision_log.csv` (contains spoken transcripts), `build/`.
+- Not in git, on purpose: `models/ggml-base.en.bin` (148 MB, over GitHub's limit), the two hand models `models/*.onnx` (removed from git on 23 Dec 2026: Apache 2.0 needs a copy of the licence when redistributed, so they are downloaded from the OpenCV Zoo instead; they stay in older commits, which Apache 2.0 allows), `vision_log.csv` (contains spoken transcripts), `build/`. `scripts/setup.ps1` downloads all models; the hand models need GitHub's LFS media URL (`media.githubusercontent.com/media/...`), because the raw URL returns only a pointer file.
 
 ## 3. Architecture
 

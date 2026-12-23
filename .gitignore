@@ -2,8 +2,10 @@
 build/
 .vs/
 
-# big model files: download with scripts/setup.ps1 (the small .onnx models are fine to commit)
+# model files are not stored here: scripts/setup.ps1 downloads them from their sources
+# (whisper from Hugging Face; the hand models from the OpenCV Zoo, Apache 2.0)
 models/*.bin
+models/*.onnx
 
 # generated logs: they contain what you said out loud
 vision_log.csv
