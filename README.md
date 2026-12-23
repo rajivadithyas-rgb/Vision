@@ -107,10 +107,10 @@ microphone -> speech detector -> whisper.cpp -> wake word -> guards -> command r
 
 **Requirements:** Windows 10/11, Visual Studio Build Tools (MSVC), CMake 3.16 or newer (the copy included with the Build Tools works), Git, and [vcpkg](https://github.com/microsoft/vcpkg) with OpenCV (`vcpkg install opencv:x64-windows`).
 
-**First time:** run `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1`. It downloads `miniaudio.h` and the whisper model if they are missing.
+**First time:** run `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1`. It downloads `miniaudio.h`, the whisper model and the two hand models if they are missing.
 
 **Files you need in place**
-- `models/palm_detection_mediapipe_2023feb.onnx` and `models/handpose_estimation_mediapipe_2023feb.onnx` (included; from the [OpenCV Zoo](https://github.com/opencv/opencv_zoo)).
+- `models/palm_detection_mediapipe_2023feb.onnx` and `models/handpose_estimation_mediapipe_2023feb.onnx` (about 4 MB each, not stored in git; `setup.ps1` downloads them): MediaPipe palm detection and hand landmarks from the [OpenCV Zoo](https://github.com/opencv/opencv_zoo), under the Apache 2.0 licence.
 - `models/ggml-base.en.bin` (about 147 MB, not stored in git):
   ```
   Invoke-WebRequest -Uri "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin" -OutFile "models\ggml-base.en.bin"
@@ -159,10 +159,10 @@ src/
   tts.*                    spoken replies (Windows voice, SAPI)
   dictation.*              type mode: what to type, "new line", "delete that", phantom-text filter
 tools/                     vision_cli, stt_cli, accuracy_test
-scripts/setup.ps1          downloads miniaudio.h and the whisper model
+scripts/setup.ps1          downloads miniaudio.h, the whisper model and the hand models
 results/                   accuracy runs
 docs/PROJECT_NOTES.md      design notes, decisions and next steps
-models/                    hand models in git; whisper model downloaded
+models/                    all models downloaded by setup.ps1 (not in git)
 ```
 
 ## Roadmap
