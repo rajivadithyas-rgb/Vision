@@ -181,7 +181,7 @@ int main(int argc, char** argv) {
         cv::setMouseCallback(kPanel, onMouse, &clicks);
 
         enum { kLive = 1, kMic = 2, kStop = 3 };
-        bool live = cfg.live, micMuted = false, hotkeyWasDown = false, docked = false;
+        bool live = cfg.live, micMuted = false, hotkeyWasDown = false, docked = false, typing = false;
         int frameCount = 0;
         cv::Mat frame, small;
         while (true) {
@@ -209,9 +209,16 @@ int main(int argc, char** argv) {
                 if (!cap.read(frame)) break;
                 const bool busy = voice && voice->busy();
                 pipeline->process(frame, live, 50);
+                typing = voice && pipeline->engine().typing();
+                if (voice) voice->setTypeHold(typing);
                 (busy ? busyMs : idleMs).push_back(pipeline->frameMs());
                 cv::resize(frame, small, {kPanelW, frame.rows * kPanelW / frame.cols}, 0, 0, cv::INTER_AREA);
                 panel = small;
+                if (typing) {  // make it impossible to miss that your words are being typed
+                    cv::rectangle(panel, {0, 0, panel.cols, 34}, cv::Scalar(0, 0, 200), cv::FILLED);
+                    cv::putText(panel, std::string("TYPING: speak now") + (live ? "" : "  [dry run]"), {10, 24},
+                                cv::FONT_HERSHEY_SIMPLEX, 0.65, {255, 255, 255}, 2, cv::LINE_AA);
+                }
             } else {
                 panel = cv::Mat(44, kPanelW, CV_8UC3, cv::Scalar(30, 30, 30));
                 cv::putText(panel, "VISION  (voice only)", {10, 28}, cv::FONT_HERSHEY_SIMPLEX, 0.6,
@@ -268,7 +275,8 @@ int main(int argc, char** argv) {
         voice->stop();
         const VoiceStatus st = voice->status();
         std::cout << "Voice: " << st.utterances << " utterances, " << st.wakes << " wake phrases, " << st.ran
-                  << " commands run, " << st.strict << " heard while the PC played sound (strict mode)\n";
+                  << " commands run, " << st.strict << " heard while the PC played sound (strict mode), "
+                  << st.typed << " typed in type mode\n";
     }
     if (useGestures)
         std::cout << "Camera model time per frame: median " << median(idleMs) << " ms with whisper idle ("

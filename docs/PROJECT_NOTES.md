@@ -143,7 +143,7 @@ All matching and session changes were checked with typed sentences in `stt_cli` 
 
 Done: README rewritten, `vision` merged into `main` (both pushed), `v1-gestures` tag in place.
 
-1. **Spoken replies: implemented** (section 13); the user still has to try it by voice.
+1. **Spoken replies: implemented and tried** (section 13). **Type mode: implemented** (section 14), not yet tried by voice.
 2. **Gesture redesign** (see section 12).
 3. Merge the duplicate key-sending code into one shared layer.
 4. Faster wake word: a small keyword spotter before whisper (sherpa-onnx has a C++ API).
@@ -191,3 +191,14 @@ Decided with the user; implement exactly this.
 - **As built:** `src/tts.*` (`Speaker` interface, `makeWindowsSpeaker()`), SAPI rate 2. Replies are spoken **synchronously on the voice thread**, the same way as beeps (`ownSound` in `voice_worker.cpp`): audio heard before is kept, audio heard while Vision speaks is thrown away (in every state, which covers the confirmation guard), and the interval is excluded from the speaker guard. The panel never waits. `VoiceSession` sets `lastReply` (helpers `confirmQuestion`, `errorReply`); the worker speaks it instead of the beep. `vision_cli` does the same. COM on the voice thread is single-threaded (best for ShellExecute).
 - **Measured:** a reply takes 1.3-2.5 s in total; about 0.4 s of that is before the first word (the sound device opening) and only ~0.1 s after the last word, so a "yes" said after hearing the question is not lost.
 - **Replies:** "Lock computer?", "Run setup.exe?" (documents open without asking); "Cancelled."; "Didn't catch that."; "File not found."; "Two files match. Say more of the name."; "Search for what?"; "Which number?"; "Number out of range.". Pause/resume and success keep their beeps.
+
+## 14. Type mode (implemented 23 Dec 2026)
+
+Decided with the user: **hold the OK sign to type** (push-to-talk style, Both mode only), editing words **"new line"** and **"delete that"**, and **nothing is typed while the PC plays sound**.
+
+- **Gesture:** `SequenceEngine::typing()` is true while armed, not in scroll mode, and the OK sign is held for at least 0.3 s **starting with no sequence half-entered** (`typeValid_`). An OK sign that completes P-K / C-K / O-K does not type. A lone OK sign is no longer an "invalid sequence".
+- **Voice side:** `app/vision.cpp` calls `VoiceWorker::setTypeHold()` every camera frame. The worker keeps hold intervals and treats an utterance as dictation if it overlaps a hold at all (same generous window as the speaker guard). Dictation skips the session (no wake word), turns the whisper prompt off for that clip, and gives no beeps or spoken replies (they would cut into dictation). Skipped when paused or when the PC was playing sound.
+- **Decisions:** `src/dictation.*` (no Windows code, testable). Keeps whisper's capitals and punctuation, adds a space between pieces, "new line"/"next line" = Enter, "delete that"/"delete this" = Backspace over the last piece (one level; counts UTF-16 units, so an emoji is 2). Skips: high no-speech, bracketed notes ("[BLANK_AUDIO]", "(music)"), "you", "thanks for watching", "thank you" only when confidence < 0.6, and repetition loops.
+- **Typing:** `actions::typeText` sends Unicode characters (`KEYEVENTF_UNICODE`), so it works with any keyboard layout. No-op in dry run (the panel shows what would be typed).
+- **Tested** with typed sentences (dictation decisions) and a simulated gesture stream (hold alone types, P-K does not, disarmed does not). Not yet tried by the user by voice.
+- **Known limits:** a command said right after letting go, while whisper is still busy, can still count as dictation (generous window). Long dictation is cut into pieces at 10 s or at pauses; each piece is typed when whisper finishes it (about 1-3 s later, faster with `--fast`).

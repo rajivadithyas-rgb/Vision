@@ -50,7 +50,7 @@ Say "Vision" and the command in one go, or say "Vision", wait for the beep, then
 Six shapes: **O** open palm, **F** fist, **P** peace sign, **I** pointing, **C** pinch, **K** OK sign.
 
 - **Arm:** hold an open palm for 1 second. **Disarm:** hold a fist for 1 second.
-- No single gesture triggers anything. Hold a shape for 0.3 s to enter it, then a second one within 1.5 s.
+- Commands are two shapes in a row: hold a shape for 0.3 s to enter it, then a second one within 1.5 s. The one single-shape gesture is holding the OK sign, which turns on type mode (below).
 
 | Sequence | Action | Sequence | Action |
 |---|---|---|---|
@@ -64,6 +64,15 @@ Six shapes: **O** open palm, **F** fist, **P** peace sign, **I** pointing, **C**
 | O then P | Scroll mode | | |
 
 **Scroll mode:** point to scroll up, pinch to scroll down, open palm to leave.
+
+## Type mode: gestures and voice together
+
+In **Both** mode, hold the **OK sign** (while armed) and speak: Vision **types what you say** into the window you are using, instead of treating it as a command. Let go to stop. A red **TYPING** bar on the panel shows when it is on.
+
+- Whisper's own capitals and punctuation are kept ("Hello, how are you?"), and a space is added between pieces.
+- Say **"new line"** to press Enter (Vision never presses Enter otherwise, so nothing is run by accident in a terminal) and **"delete that"** to erase the last piece.
+- Nothing is typed while the PC is playing sound, so a video's voice cannot end up in your document. Silence that whisper turns into "Thank you." or "[BLANK_AUDIO]", and repetition loops, are skipped too.
+- The OK sign only types when it is held on its own; as the second shape of a sequence (peace then OK = volume down) it works as before.
 
 ## How it avoids wrong commands
 
@@ -148,6 +157,7 @@ src/
   system_audio.*           speaker volume, mic mute, output meter (Windows Core Audio)
   file_finder.*            finds a file by its spoken name
   tts.*                    spoken replies (Windows voice, SAPI)
+  dictation.*              type mode: what to type, "new line", "delete that", phantom-text filter
 tools/                     vision_cli, stt_cli, accuracy_test
 scripts/setup.ps1          downloads miniaudio.h and the whisper model
 results/                   accuracy runs

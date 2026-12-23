@@ -3,6 +3,7 @@
 // Arm:     hold OPEN PALM for 1 second.
 // Disarm:  hold FIST for 1 second (starting from an empty sequence).
 // Commands: 2-symbol sequences while armed (see the table in the constructor).
+// Typing:  while armed, hold the OK SIGN (with no sequence half-entered): voice is typed, not run.
 #include <chrono>
 #include <deque>
 #include <functional>
@@ -27,6 +28,7 @@ public:
     float tokenProgress() const { return candProg_; }
     float holdProgress() const { return holdProg_; }
     int holdKind() const { return holdKind_; }  // 1 = arming, 2 = disarming
+    bool typing() const { return typing_; }     // OK sign held as a first symbol: dictation on
     const std::string& sequence() const { return buf_; }
     std::string message() const { return Clock::now() < msgUntil_ ? msg_ : std::string(); }
 
@@ -56,6 +58,7 @@ private:
     Sym stable_ = Sym::None, cand_ = Sym::None;
     bool latched_ = false, holdDone_ = false, holdValid_ = false;
     bool armed_ = false, scrollMode_ = false, live_ = false;
+    bool typeValid_ = false, typing_ = false;  // OK sign began with no sequence half-entered
     int scrollDir_ = 0, holdKind_ = 0;
     float candProg_ = 0.f, holdProg_ = 0.f, acc_ = 0.f;
     std::string buf_, msg_;
