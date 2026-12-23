@@ -47,6 +47,7 @@ public:
     void setLive(bool live);
     bool live() const { return live_; }
     bool busy() const { return busy_; }  // whisper is transcribing right now
+    bool busyTyping() const { return busyTyping_; }  // ... a type-mode piece (the camera can slow down)
     // Type mode: call every camera frame with "is the OK sign held". Anything said while it was
     // held (even partly) is typed instead of being treated as a command.
     void setTypeHold(bool held);
@@ -70,7 +71,7 @@ private:
     std::deque<std::pair<long long, long long>> beeps_;  // our own beeps (from, to ms): not "audio playing"
     std::deque<std::pair<long long, long long>> typeHolds_;  // OK sign held (from, to ms; to = -1 while held)
     std::string commandPrompt_;  // the whisper prompt for commands (type mode uses none)
-    std::atomic<bool> quit_{false}, busy_{false}, live_;
+    std::atomic<bool> quit_{false}, busy_{false}, busyTyping_{false}, live_;
     mutable std::mutex mu_;
     VoiceStatus st_;
 };

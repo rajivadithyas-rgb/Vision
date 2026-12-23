@@ -233,10 +233,17 @@ void VoiceWorker::run() {
                     continue;
                 }
                 setPhase("transcribing (type mode)...");
-                stt_.setPrompt("");  // the command list would push whisper toward command words
+                // Not the command list (it would push whisper toward command words) but the text typed
+                // so far, so whisper knows the sentence goes on. And the fast window: for dictation,
+                // speed matters more, and a repetition loop is skipped anyway.
+                stt_.setPrompt(dictation.context());
+                stt_.setFast(true);
+                busyTyping_ = true;
                 busy_ = true;
                 const SttResult res = stt_.transcribe(std::move(utt));
                 busy_ = false;
+                busyTyping_ = false;
+                stt_.setFast(cfg_.fast);
                 stt_.setPrompt(cfg_.prompt ? commandPrompt_ : "");
                 const Dictation::Result d = res.timedOut ? Dictation::Result{Dictation::Kind::Skip, "", 0, "whisper timed out"}
                                                          : dictation.handle(res.text, res.confidence, res.noSpeechProb);

@@ -23,10 +23,20 @@ public:
 
     Result handle(const std::string& text, float confidence, float noSpeechProb);
 
+    // The text typed so far (last ~200 characters), given to whisper as context for the next piece,
+    // so it knows the sentence goes on and does not end every piece with a full stop.
+    const std::string& context() const { return context_; }
+
+    // Drops filler words ("uh", "um", "Uh...") and returns what is left
+    static std::string dropFillers(const std::string& text);
+
     // UTF-16 length of UTF-8 text: what Backspace has to erase (an emoji counts as 2)
     static int utf16Length(const std::string& utf8);
 
 private:
     int lastLen_ = 0;          // characters typed by the last Type / Enter, for "delete that"
     bool lastWasText_ = false; // the last thing typed was text (so the next piece needs a space)
+    std::string context_;      // recent typed text, for whisper
+    std::string lastTyped_;    // the last piece, to take it out of the context on "delete that"
+    void addContext(const std::string& s);
 };
