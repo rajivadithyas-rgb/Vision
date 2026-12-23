@@ -24,6 +24,27 @@ static bool saidOneOf(const std::string& text, const char* (&phrases)[N]) {
     return false;
 }
 
+// What Vision says aloud. Short, and never a confirm word (yes, ok, sure...): the mic must not be
+// able to hear Vision's own reply as the answer to its question.
+std::string VoiceSession::confirmQuestion(const std::string& label) {
+    std::string s = label;
+    for (const char* longer : {"Run program: ", "Open file: "}) {
+        const std::string p = longer;
+        if (s.compare(0, p.size(), p) == 0) s = p.substr(0, p.find(' ')) + " " + s.substr(p.size());  // "Run setup.exe"
+    }
+    return s + "?";
+}
+
+std::string VoiceSession::errorReply(const std::string& reason) {
+    auto starts = [&](const char* p) { return reason.rfind(p, 0) == 0; };
+    if (starts("no file named")) return "File not found.";
+    if (starts("two files match")) return "Two files match. Say more of the name.";
+    if (starts("nothing to search for")) return "Search for what?";
+    if (starts("no number heard")) return "Which number?";
+    if (starts("number out of range")) return "Number out of range.";
+    return "Didn't catch that.";
+}
+
 bool VoiceSession::isRepeat(const MatchResult& r, long long nowMs) const {
     return !lastRanLabel_.empty() && r.label() == lastRanLabel_ && nowMs - lastRanMs_ < repeatGuardMs;
 }
@@ -84,12 +105,14 @@ void VoiceSession::runCommand(const std::string& text, float conf, float noSpeec
         state_ = State::AwaitingConfirm;
         deadlineMs_ = nowMs + awaitMs;
         say("Run \"" + r.label() + "\"?  Say yes to confirm.");
+        reply(confirmQuestion(r.label()));
         lastOutcome = prefix_ + "confirm_asked: " + r.label();
     } else {
         std::string msg = "Didn't catch a command: " + r.reason;
         if (r.cmd) msg += "  (closest: " + r.cmd->name + ", score " + two(r.score) + ")";
         say(msg);
         lastOutcome = prefix_ + "rejected: " + r.reason;
+        reply(errorReply(r.reason));
         state_ = State::Idle;
         if (onResult) onResult(false);
     }
@@ -97,6 +120,7 @@ void VoiceSession::runCommand(const std::string& text, float conf, float noSpeec
 
 void VoiceSession::handle(const std::string& heard, float conf, float noSpeech, long long nowMs) {
     lastOutcome.clear();
+    lastReply.clear();
     prefix_.clear();
 
     // Whisper's repetition loop ("vision, next tab, vision, next tab, vision, ne"): keep one copy and
@@ -144,6 +168,7 @@ void VoiceSession::handle(const std::string& heard, float conf, float noSpeech, 
             lastOutcome = "confirmed_ran: " + pending_.label();
         } else {
             say("Cancelled.");
+            reply("Cancelled.");
             lastOutcome = "cancelled";
         }
         state_ = State::Idle;

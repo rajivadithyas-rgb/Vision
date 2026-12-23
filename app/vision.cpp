@@ -1,5 +1,5 @@
 // Vision: hand gestures and/or voice commands, with a small control panel on the side of the screen.
-//   vision [model] [--mode gestures|voice|both] [--dry-run] [--fast] [--no-prompt] [--vad X]
+//   vision [model] [--mode gestures|voice|both] [--dry-run] [--fast] [--no-prompt] [--quiet] [--vad X]
 //          [--threads N] [--log file]
 // Without --mode it asks which mode to start. Starts LIVE (commands really run); --dry-run turns that off.
 //
@@ -139,6 +139,7 @@ int main(int argc, char** argv) {
         else if (a == "--dry-run") cfg.live = false;
         else if (a == "--fast") cfg.fast = true;
         else if (a == "--no-prompt") cfg.prompt = false;
+        else if (a == "--quiet") cfg.quiet = true;
         else if (a == "--vad" && i + 1 < argc) cfg.vad = std::stof(argv[++i]);
         else if (a == "--threads" && i + 1 < argc) cfg.threads = std::stoi(argv[++i]);
         else if (a == "--log" && i + 1 < argc) cfg.logPath = argv[++i];

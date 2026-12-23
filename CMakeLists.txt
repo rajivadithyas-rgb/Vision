@@ -42,9 +42,10 @@ add_library(stt STATIC
     src/utterance_detector.cpp
     src/voice_session.cpp
     src/voice_worker.cpp
-    src/file_finder.cpp)
+    src/file_finder.cpp
+    src/tts.cpp)
 target_include_directories(stt PUBLIC src third_party)
-target_link_libraries(stt PUBLIC whisper user32 shell32 ole32 system_audio)
+target_link_libraries(stt PUBLIC whisper user32 shell32 ole32 sapi system_audio)
 
 add_executable(stt_cli tools/stt_cli.cpp)
 target_link_libraries(stt_cli PRIVATE stt)

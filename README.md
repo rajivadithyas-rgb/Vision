@@ -26,6 +26,7 @@ It asks for a mode: **Gestures only**, **Voice only**, or **Both**. Skip the que
 
 - It starts **live** (commands really run). Use `--dry-run`, or the LIVE button, to only show what would happen.
 - **Ctrl+Alt+Q** quits from anywhere; **Ctrl+Alt+M** mutes or unmutes the microphone from anywhere.
+- Vision answers out loud only when it needs you: a question before a risky command ("Lock computer?") or a short error ("Didn't catch that", "File not found"). Otherwise it beeps. `--quiet` switches to beeps only.
 - `--fast` makes whisper several times faster (about 0.3 s instead of 1.5-3 s per command) at some cost in reliability.
 
 ## Voice commands
@@ -77,7 +78,7 @@ microphone -> speech detector -> whisper.cpp -> wake word -> guards -> command r
    - **Speaker guard.** Vision measures the PC's own audio output. If a video or song was playing while it heard a command, it becomes strict: the wake word must be exactly "Vision" and the match near-perfect (0.97).
    - **Whisper loop guard.** Whisper sometimes repeats itself ("vision, next tab, vision, next tab, ..."). Its output is capped to what fits the clip, and a repeating transcript is cut to one copy and judged strictly.
    - **Repeat guard.** The same command is not run twice within 1.5 s.
-   - **Confirmation.** Locking the computer and running programs need a spoken "yes".
+   - **Confirmation.** Locking the computer and running programs need a spoken "yes". Vision asks with a short spoken question that never contains a confirm word itself, and it ignores the microphone while it is speaking, so it cannot answer its own question.
 
 ## Results
 
@@ -146,6 +147,7 @@ src/
   actions.*                key presses, opening apps, files and URLs
   system_audio.*           speaker volume, mic mute, output meter (Windows Core Audio)
   file_finder.*            finds a file by its spoken name
+  tts.*                    spoken replies (Windows voice, SAPI)
 tools/                     vision_cli, stt_cli, accuracy_test
 scripts/setup.ps1          downloads miniaudio.h and the whisper model
 results/                   accuracy runs

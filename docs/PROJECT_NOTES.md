@@ -143,7 +143,7 @@ All matching and session changes were checked with typed sentences in `stt_cli` 
 
 Done: README rewritten, `vision` merged into `main` (both pushed), `v1-gestures` tag in place.
 
-1. **Spoken replies (current focus): design agreed, ready to implement** (see section 13).
+1. **Spoken replies: implemented** (section 13); the user still has to try it by voice.
 2. **Gesture redesign** (see section 12).
 3. Merge the duplicate key-sending code into one shared layer.
 4. Faster wake word: a small keyword spotter before whisper (sherpa-onnx has a C++ API).
@@ -174,7 +174,7 @@ Parts exist elsewhere, but none found combining offline voice, hand-gesture sequ
 5. Check whether `gesture/hand_tracker.h` runs the palm detector on every frame. MediaPipe normally runs it only when the hand is lost and tracks from the previous frame's landmarks in between, which is much faster. A higher frame rate might make motion gestures workable later.
 6. Move rare actions (show desktop, refresh, Esc, screenshot) to voice. Keep arming (open palm) and fist-to-disarm. Keep the old codes as a fallback setting until the new set is proven.
 
-## 13. Spoken replies: agreed design (23 Dec 2026, not implemented yet)
+## 13. Spoken replies (implemented 23 Dec 2026)
 
 Decided with the user; implement exactly this.
 
@@ -188,4 +188,6 @@ Decided with the user; implement exactly this.
 - **Speaker guard:** Vision's own speech must **not** count as "PC playing audio". Exclude its speaking intervals from `speakerActive()` the same way beep intervals are excluded (`beeps_` in `voice_worker`), so a command right after a reply is not judged strictly.
 - **Interrupting:** not needed (replies are a few words).
 - **Turning it off:** a `--quiet` option that goes back to beeps only. No voice command or panel button for now.
-- Speaking must not block the voice thread for long or freeze the panel; SAPI can speak asynchronously (`SPF_ASYNC`), and the worker needs to know when speech ends (for the two guards above).
+- **As built:** `src/tts.*` (`Speaker` interface, `makeWindowsSpeaker()`), SAPI rate 2. Replies are spoken **synchronously on the voice thread**, the same way as beeps (`ownSound` in `voice_worker.cpp`): audio heard before is kept, audio heard while Vision speaks is thrown away (in every state, which covers the confirmation guard), and the interval is excluded from the speaker guard. The panel never waits. `VoiceSession` sets `lastReply` (helpers `confirmQuestion`, `errorReply`); the worker speaks it instead of the beep. `vision_cli` does the same. COM on the voice thread is single-threaded (best for ShellExecute).
+- **Measured:** a reply takes 1.3-2.5 s in total; about 0.4 s of that is before the first word (the sound device opening) and only ~0.1 s after the last word, so a "yes" said after hearing the question is not lost.
+- **Replies:** "Lock computer?", "Run setup.exe?" (documents open without asking); "Cancelled."; "Didn't catch that."; "File not found."; "Two files match. Say more of the name."; "Search for what?"; "Which number?"; "Number out of range.". Pause/resume and success keep their beeps.
