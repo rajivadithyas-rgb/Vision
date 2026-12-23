@@ -43,7 +43,8 @@ add_library(stt STATIC
     src/voice_session.cpp
     src/voice_worker.cpp
     src/file_finder.cpp
-    src/tts.cpp)
+    src/tts.cpp
+    src/dictation.cpp)
 target_include_directories(stt PUBLIC src third_party)
 target_link_libraries(stt PUBLIC whisper user32 shell32 ole32 sapi system_audio)
 

@@ -10,6 +10,7 @@
 #include "system_audio.h"
 #include "tts.h"
 #include "default_commands.h"
+#include "dictation.h"
 #include "utterance_detector.h"
 #include "voice_session.h"
 
@@ -27,6 +28,7 @@ bool VoiceWorker::start(std::string& error) {
         bool first = true;
         for (const auto& ph : router_.firstPhrases()) { pr += (first ? "" : ", ") + ph; first = false; }
         pr += ", pause listening, resume listening, yes, no";
+        commandPrompt_ = pr;
         stt_.setPrompt(pr);
     }
 
@@ -83,6 +85,25 @@ bool VoiceWorker::speakerActive(long long fromMs, long long toMs) const {
     return loud >= 3;  // at least ~60 ms of sound, so a single click doesn't count
 }
 
+
+void VoiceWorker::setTypeHold(bool held) {
+    const long long t = nowMs();
+    std::lock_guard<std::mutex> lk(meterMu_);
+    const bool open = !typeHolds_.empty() && typeHolds_.back().second < 0;
+    if (held && !open) {
+        typeHolds_.emplace_back(t, -1);
+        while (typeHolds_.size() > 16) typeHolds_.pop_front();
+    } else if (!held && open) {
+        typeHolds_.back().second = t;
+    }
+}
+
+bool VoiceWorker::typeHeld(long long fromMs, long long toMs) const {
+    std::lock_guard<std::mutex> lk(meterMu_);
+    for (const auto& [a, b] : typeHolds_)
+        if (a <= toMs && (b < 0 || b >= fromMs)) return true;  // overlaps the utterance at all
+    return false;
+}
 void VoiceWorker::setLive(bool live) {
     live_ = live;
     actions::setLive(live);
@@ -135,6 +156,7 @@ void VoiceWorker::run() {
         if (!speaker) { std::lock_guard<std::mutex> lk(mu_); st_.outcome = err; }
     }
 
+    Dictation dictation;  // type mode state ("delete that" erases its last piece)
     VoiceSession session(router_);
     session.log = [&](const std::string& s) {
         std::lock_guard<std::mutex> lk(mu_);
@@ -193,6 +215,51 @@ void VoiceWorker::run() {
             const long long uttMs = (long long)utt.size() * 1000 / AudioCapture::kSampleRate;
             const bool speaker = speakerActive(drainMs - chunkMs - uttMs - 300, drainMs);
             const long long speechEndMs = drainMs - UtteranceDetector::kHangoverMs;  // for timing rules
+
+            // ---- type mode: the OK sign was held while this was said -> type it, don't run it.
+            // No beeps or spoken replies here: they would cut into what you are dictating.
+            if (typeHeld(drainMs - chunkMs - uttMs - 300, drainMs)) {
+                auto show = [&](const std::string& outcome, const std::string& heard) {
+                    std::lock_guard<std::mutex> lk(mu_);
+                    ++st_.utterances;
+                    if (!heard.empty()) st_.heard = heard;
+                    st_.outcome = outcome;
+                };
+                if (session.paused() || speaker) {  // a video's voice must not end up in your document
+                    const std::string why = session.paused() ? "Vision is paused" : "the PC was playing sound";
+                    show("not typed: " + why, "");
+                    logRow(nowMs(), SttResult{}, false, "type_skipped: " + why, speaker);
+                    setPhase(session.paused() ? "paused (say \"resume listening\")" : "listening");
+                    continue;
+                }
+                setPhase("transcribing (type mode)...");
+                // Not the command list (it would push whisper toward command words) but the text typed
+                // so far, so whisper knows the sentence goes on. And the fast window: for dictation,
+                // speed matters more, and a repetition loop is skipped anyway.
+                stt_.setPrompt(dictation.context());
+                stt_.setFast(true);
+                busyTyping_ = true;
+                busy_ = true;
+                const SttResult res = stt_.transcribe(std::move(utt));
+                busy_ = false;
+                busyTyping_ = false;
+                stt_.setFast(cfg_.fast);
+                stt_.setPrompt(cfg_.prompt ? commandPrompt_ : "");
+                const Dictation::Result d = res.timedOut ? Dictation::Result{Dictation::Kind::Skip, "", 0, "whisper timed out"}
+                                                         : dictation.handle(res.text, res.confidence, res.noSpeechProb);
+                switch (d.kind) {
+                    case Dictation::Kind::Type: actions::typeText(d.text); break;
+                    case Dictation::Kind::Enter: actions::pressEnter(); break;
+                    case Dictation::Kind::Delete: actions::backspace(d.backspaces); break;
+                    case Dictation::Kind::Skip: break;
+                }
+                const std::string outcome = d.describe() + (d.kind != Dictation::Kind::Skip && !live_ ? "   [dry run]" : "");
+                show(outcome, res.text);
+                if (d.kind != Dictation::Kind::Skip) { std::lock_guard<std::mutex> lk(mu_); ++st_.typed; }
+                logRow(nowMs(), res, false, "type_" + outcome, speaker);
+                setPhase("listening");
+                continue;
+            }
 
             setPhase("transcribing...");
             busy_ = true;

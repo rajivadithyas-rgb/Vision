@@ -15,5 +15,8 @@ bool setVolume(int percent);    // master volume 0-100 (also unmutes when percen
 bool muteMic();                 // mutes the default microphone for every app (Vision can't hear either)
 void openWith(const char* program, const std::string& args);  // e.g. firefox.exe + a URL
 void openPath(const std::wstring& path);                      // a file: opens it, or runs it if it is a program
+void typeText(const std::string& utf8);  // types the text into the focused window (Unicode, any layout)
+void pressEnter();
+void backspace(int count);
 void beep(int freqHz, int ms);  // audible cue; plays even in dry-run (it is feedback, not an action)
 }

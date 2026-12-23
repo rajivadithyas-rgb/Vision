@@ -118,6 +118,8 @@ void SequenceEngine::update(bool hasHand, Sym raw, float scrollRate, bool live) 
             holdDone_ = false;
             // a fist only disarms if it starts with no sequence half-entered
             holdValid_ = armed_ && !scrollMode_ && buf_.empty();
+            // an OK sign that completes a sequence (P-K, C-K, O-K) must not start typing
+            typeValid_ = holdValid_;
         }
 
         // a stable symbol held for kTokenSec becomes one token (once per hold)
@@ -127,6 +129,9 @@ void SequenceEngine::update(bool hasHand, Sym raw, float scrollRate, bool live) 
             candProg_ = 0.f;
             onToken(stable_, now);
         }
+
+        // hold the OK sign on its own (0.3 s) to type by voice
+        typing_ = armed_ && !scrollMode_ && stable_ == Sym::K && typeValid_ && secs(candSince_, now) >= kTokenSec;
 
         // hold-to-arm (open palm) and hold-to-disarm (fist)
         if (!holdDone_) {
@@ -158,6 +163,8 @@ void SequenceEngine::update(bool hasHand, Sym raw, float scrollRate, bool live) 
         latched_ = false;
         holdDone_ = false;
         holdValid_ = false;
+        typeValid_ = false;
+        typing_ = false;
         candProg_ = 0.f;
     }
 
@@ -195,6 +202,8 @@ void SequenceEngine::onToken(Sym s, TP now) {
     if (secs(lastTok_, now) > kSeqTimeoutSec) buf_.clear();
     // no command starts with a fist, so a lone fist is the disarm hold, not a symbol
     if (buf_.empty() && s == Sym::F) return;
+    // no command starts with the OK sign either: on its own it is the typing hold
+    if (buf_.empty() && s == Sym::K) return;
     lastTok_ = now;
     buf_.push_back(kLetter[(int)s]);
 

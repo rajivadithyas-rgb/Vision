@@ -89,3 +89,30 @@ void openPath(const std::wstring& path) {
 
 void beep(int freqHz, int ms) { ::Beep((DWORD)freqHz, (DWORD)ms); }
 }  // namespace actions
+
+namespace actions {
+void typeText(const std::string& utf8) {
+    if (!g_live || utf8.empty()) return;
+    const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), (int)utf8.size(), nullptr, 0);
+    std::wstring w(n, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), (int)utf8.size(), w.data(), n);
+    std::vector<INPUT> in;
+    for (wchar_t c : w) {  // each UTF-16 unit as a Unicode "key", down then up
+        INPUT d{};
+        d.type = INPUT_KEYBOARD;
+        d.ki.wScan = (WORD)c;
+        d.ki.dwFlags = KEYEVENTF_UNICODE;
+        INPUT u = d;
+        u.ki.dwFlags |= KEYEVENTF_KEYUP;
+        in.push_back(d);
+        in.push_back(u);
+    }
+    SendInput((UINT)in.size(), in.data(), sizeof(INPUT));
+}
+
+void pressEnter() { keyCombo({VK_RETURN}); }
+
+void backspace(int count) {
+    for (int i = 0; i < count; ++i) keyCombo({VK_BACK});
+}
+}  // namespace actions
