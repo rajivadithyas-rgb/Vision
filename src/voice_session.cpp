@@ -12,8 +12,8 @@ static std::string two(float v) {
 void VoiceSession::runCommand(const std::string& text, float conf, float noSpeech, long long nowMs) {
     const MatchResult r = router_.route(text, conf, noSpeech);
     if (r.ran) {
-        say("RAN: " + r.cmd->name + (dryRun ? "   [dry run: nothing was sent]" : ""));
-        lastOutcome = prefix_ + "ran: " + r.cmd->name;
+        say("RAN: " + r.label() + (dryRun ? "   [dry run: nothing was sent]" : ""));
+        lastOutcome = prefix_ + "ran: " + r.label();
         state_ = State::Idle;
         if (onResult) onResult(true);
     } else if (r.needsConfirm) {
@@ -51,8 +51,8 @@ void VoiceSession::handle(const std::string& text, float conf, float noSpeech, l
                          n == "sure" || n == "ok" || n == "okay";
         if (yes) {
             router_.execute(pending_);
-            say("RAN: " + pending_.cmd->name + (dryRun ? "   [dry run: nothing was sent]" : ""));
-            lastOutcome = "confirmed_ran: " + pending_.cmd->name;
+            say("RAN: " + pending_.label() + (dryRun ? "   [dry run: nothing was sent]" : ""));
+            lastOutcome = "confirmed_ran: " + pending_.label();
         } else {
             say("Cancelled.");
             lastOutcome = "cancelled";

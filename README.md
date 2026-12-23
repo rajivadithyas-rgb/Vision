@@ -2,24 +2,25 @@
 
 Offline hand-gesture and voice control for Windows, written in C++. Everything runs on the CPU, with no cloud services.
 
-> **Checkpoint.** This version has two separate parts: a **hand-gesture app** and a **voice engine** (with test tools). They are not combined into one program yet. See [Roadmap](#roadmap).
+> **Status.** The **hand-gesture app** and the **voice engine** each work and are measured. A combined program, `vision`, puts them in one window with the voice on its own thread. It is written but **not yet tested on real hardware**. See [Roadmap](#roadmap).
 
 ## What it does
 
 **Gestures.** A webcam tracks one hand and recognises six hand shapes. Short sequences of shapes trigger actions: media keys, tabs, screenshot, scrolling.
 
-**Voice.** A microphone feeds [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`base.en`, CPU only). Saying "Hey Vision, volume up" runs the command. A filter makes sure a command only runs when the match is clear, so ordinary speech does nothing.
+**Voice.** A microphone feeds [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`base.en`, CPU only). Saying "Hey Vision, set volume to 30" runs the command. A filter makes sure a command only runs when the match is clear, so ordinary speech does nothing.
 
 ## Programs
 
 | Program | What it is | Starts |
 |---|---|---|
 | `gesture` | The hand-gesture app (camera window) | **Live**: it presses real keys from the first frame |
+| `vision` | Gestures and voice in one program: camera window with a voice panel, voice on its own thread | **Live**. Start with `--dry-run`, or press `L` in the window, to switch to dry run |
 | `vision_cli` | Hands-free voice control in a console: wake phrase, then command | Dry run |
 | `stt_cli` | Voice test tool: speak or type a sentence and see how it is decided | Dry run |
 | `accuracy_test` | Measures voice accuracy, wrong commands and false triggers; writes a CSV | Never runs commands |
 
-The voice programs are dry-run unless you pass `--live`. In dry run they print what they *would* do and press nothing.
+The voice-only programs (`vision_cli`, `stt_cli`) are dry-run unless you pass `--live`. In dry run they print what they *would* do and press nothing.
 
 ## Hand gestures
 
@@ -49,9 +50,10 @@ Six shapes: **O** open palm, **F** fist, **P** peace sign, **I** pointing, **C**
 
 Say "Hey Vision" followed by a command, or say "Hey Vision", wait for the beep, then the command.
 
-- **Sound and media:** volume up, volume down, mute, play / pause, next song, previous song
+- **Sound and media:** set volume to *N* (0-100, e.g. "set volume to 30", "volume 30 percent", "volume to thirty"), volume down, mute, play / pause, next song, previous song
 - **Windows and browser:** show desktop, take a screenshot, next tab, previous tab, close tab, scroll up, scroll down
-- **Apps:** open Chrome, Edge, Notepad, Calculator, File Explorer, Settings, Task Manager
+- **Apps:** open Chrome, Edge, Firefox, VS Code, Notepad, Calculator, File Explorer, Settings, Task Manager
+- **Websites** (default browser): open YouTube, open GitHub, open Gmail
 - **Risky:** lock computer. It asks first, and only runs after you say "yes".
 
 ### How a command gets accepted
@@ -90,11 +92,14 @@ microphone -> speech detector -> whisper.cpp -> wake phrase -> command router ->
 - Single short words ("mute", "yes", "no") are the least reliable; longer phrases work better.
 - About 2 s of delay is noticeable for voice control. Whisper on the CPU is the cost.
 - Only fixed phrases work. "gonna play some music" is rejected.
-- Gestures and voice are separate programs, and each has its own key-sending code.
+- The gesture side and the voice side each have their own key-sending code. This is planned to be merged into one shared layer.
+- With the combined program, the hand models and whisper share the CPU. Camera frame time while whisper runs has not been measured yet; `vision` prints it when you quit.
 
 ## Build
 
 **Requirements:** Windows 10/11, Visual Studio Build Tools (MSVC), CMake 3.16 or newer, Git, and [vcpkg](https://github.com/microsoft/vcpkg) with OpenCV (for example `vcpkg install opencv:x64-windows`).
+
+**First time:** run `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1`. It downloads `miniaudio.h` and the whisper model if they are missing and tells you which `.onnx` files to add.
 
 **Files you need in place**
 - `models/palm_detection_mediapipe_2023feb.onnx` and `models/handpose_estimation_mediapipe_2023feb.onnx`, from the [OpenCV Zoo](https://github.com/opencv/opencv_zoo) (MediaPipe palm detection and hand pose).
@@ -115,41 +120,50 @@ Always build and run the **Release** configuration. Debug is many times slower, 
 **Run**
 ```
 .\build\Release\gesture.exe
+.\build\Release\vision.exe
 .\build\Release\vision_cli.exe models\ggml-base.en.bin 4 --fast
 .\build\Release\stt_cli.exe models\ggml-base.en.bin
 .\build\Release\accuracy_test.exe models\ggml-base.en.bin 4 --prompt --reps 2
 ```
-Options for `vision_cli`: `--live` (commands really run), `--fast` (faster whisper window), `--no-prompt`, `--vad X` (speech threshold), `--log file.csv` (event log; contains your transcripts, so it is not committed).
+Options for `vision` and `vision_cli`: `--live` (commands really run; `vision` starts live anyway, `--dry-run` turns that off), `--fast` (faster whisper window), `--no-prompt`, `--vad X` (speech threshold), `--log file.csv` (event log; contains your transcripts, so it is not committed).
 
 ## Project layout
 
 ```
-main.cpp                 gesture app: camera loop and on-screen display
+CMakeLists.txt
+main.cpp                 gesture app: camera loop
+app/
+  vision.cpp               combined program: gestures + voice (untested)
 gesture/
   hand_tracker.h           palm detector + 21 hand landmarks (OpenCV DNN, header-only)
   gestures.h/.cpp          finger logic and the six shapes
   sequence_engine.h/.cpp   arming, sequences, scroll mode, key sending
+  gesture_pipeline.h/.cpp  one camera frame in, gesture state and on-screen display out
 src/                     voice engine
   audio_capture.*          microphone capture (miniaudio)
   stt.*                    whisper.cpp wrapper
   utterance_detector.*     cuts the audio stream into utterances
   command_router.*         text cleanup, matching, safety checks
   voice_session.*          wake phrase, command and confirmation logic
+  voice_worker.*           the whole voice side on its own thread
   default_commands.*       the command list
   actions.*                key presses, opening apps
 tools/                   vision_cli, stt_cli, accuracy_test
+scripts/setup.ps1        downloads miniaudio.h and the whisper model
+results/                 accuracy runs (summary and raw CSVs)
+docs/PROJECT_NOTES.md    design notes, decisions and next steps
 third_party/miniaudio.h
 models/                  .onnx models in git; whisper model downloaded
 ```
 
 ## Roadmap
 
-Planned, not built yet:
-1. One program that combines gestures and voice, with voice on its own thread.
-2. Spoken replies.
-3. An optional small local language model for free-form phrasing.
-4. Gaze mode: gaze picks a rough screen region, the cursor snaps to the nearest clickable element using UI Automation, and a pinch or a spoken "click" does the click.
-5. A proper app interface.
+1. Test the combined `vision` program and measure how the hand models and whisper share the CPU.
+2. Merge the two copies of the key-sending code into one shared layer.
+3. Spoken replies.
+4. An optional small local language model for free-form phrasing.
+5. Gaze mode: gaze picks a rough screen region, the cursor snaps to the nearest clickable element using UI Automation, and a pinch or a spoken "click" does the click.
+6. A proper app interface.
 
 ## Credits
 

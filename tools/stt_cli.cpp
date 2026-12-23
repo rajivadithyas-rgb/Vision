@@ -22,7 +22,7 @@ static void printDecision(const CommandRouter& router, MatchResult r) {
         std::cout << "  Closest      : " << r.cmd->name << "  via \"" << r.matchedPhrase << "\"  (score "
                   << std::fixed << std::setprecision(2) << r.score << ", margin " << r.margin << ")\n";
     if (r.ran)
-        std::cout << "  => RAN: " << r.cmd->name << (actions::isLive() ? "" : "   [dry run: nothing was sent]") << "\n";
+        std::cout << "  => RAN: " << r.label() << (actions::isLive() ? "" : "   [dry run: nothing was sent]") << "\n";
     else if (r.needsConfirm)
         std::cout << "  => needs confirmation: " << r.cmd->name << "\n";
     else
@@ -39,7 +39,7 @@ static void handle(const CommandRouter& router, const std::string& text, float c
         std::getline(std::cin, yn);
         if (yn == "y" || yn == "Y") {
             router.execute(r);
-            std::cout << "  => RAN: " << r.cmd->name << (actions::isLive() ? "" : "   [dry run: nothing was sent]") << "\n";
+            std::cout << "  => RAN: " << r.label() << (actions::isLive() ? "" : "   [dry run: nothing was sent]") << "\n";
         } else {
             std::cout << "  => cancelled\n";
         }

@@ -3,10 +3,11 @@ project(gesture CXX)
 set(CMAKE_CXX_STANDARD 17)
 find_package(OpenCV REQUIRED)
 
-# ---- hand gesture module: classification + sequence engine (hand_tracker.h is header-only)
+# ---- hand gesture module (hand_tracker.h is header-only)
 add_library(gesture_lib STATIC
     gesture/gestures.cpp
-    gesture/sequence_engine.cpp)
+    gesture/sequence_engine.cpp
+    gesture/gesture_pipeline.cpp)
 target_include_directories(gesture_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(gesture_lib PUBLIC ${OpenCV_LIBS} user32)
 
@@ -34,9 +35,10 @@ add_library(stt STATIC
     src/actions.cpp
     src/default_commands.cpp
     src/utterance_detector.cpp
-    src/voice_session.cpp)
+    src/voice_session.cpp
+    src/voice_worker.cpp)
 target_include_directories(stt PUBLIC src third_party)
-target_link_libraries(stt PUBLIC whisper user32 shell32)
+target_link_libraries(stt PUBLIC whisper user32 shell32 ole32)
 
 add_executable(stt_cli tools/stt_cli.cpp)
 target_link_libraries(stt_cli PRIVATE stt)
@@ -46,3 +48,8 @@ target_link_libraries(accuracy_test PRIVATE stt)
 
 add_executable(vision_cli tools/vision_cli.cpp)
 target_link_libraries(vision_cli PRIVATE stt)
+
+# ---- Vision: gestures + voice in one program
+add_executable(vision app/vision.cpp)
+target_compile_definitions(vision PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models")
+target_link_libraries(vision PRIVATE stt gesture_lib)

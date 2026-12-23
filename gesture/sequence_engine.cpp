@@ -20,7 +20,7 @@ static bool isExtendedKey(WORD vk) {
     switch (vk) {
         case VK_LEFT: case VK_RIGHT: case VK_UP: case VK_DOWN:
         case VK_PRIOR: case VK_NEXT: case VK_HOME: case VK_END:
-        case VK_INSERT: case VK_DELETE: case VK_LWIN: case VK_RWIN:
+        case VK_INSERT: case VK_DELETE: case VK_LWIN: case VK_RWIN: case VK_SNAPSHOT:
             return true;
         default:
             return false;
@@ -34,6 +34,7 @@ static void sendCombo(const std::vector<WORD>& keys) {
         INPUT i{};
         i.type = INPUT_KEYBOARD;
         i.ki.wVk = k;
+        i.ki.wScan = (WORD)MapVirtualKeyW(k, MAPVK_VK_TO_VSC);  // some apps read the scan code, not the key code
         if (isExtendedKey(k)) i.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
         in.push_back(i);
     }
@@ -41,6 +42,7 @@ static void sendCombo(const std::vector<WORD>& keys) {
         INPUT i{};
         i.type = INPUT_KEYBOARD;
         i.ki.wVk = *it;
+        i.ki.wScan = (WORD)MapVirtualKeyW(*it, MAPVK_VK_TO_VSC);
         i.ki.dwFlags = KEYEVENTF_KEYUP;
         if (isExtendedKey(*it)) i.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
         in.push_back(i);
@@ -61,14 +63,14 @@ SequenceEngine::SequenceEngine() {
     key("PC", "Volume up",        {VK_VOLUME_UP});
     key("PK", "Volume down",      {VK_VOLUME_DOWN});
     // browser and windows
-    key("CI", "Next tab",         {VK_CONTROL, VK_TAB});
-    key("CF", "Previous tab",     {VK_CONTROL, VK_SHIFT, VK_TAB});
+    key("CI", "Next tab",         {VK_CONTROL, VK_NEXT});    // Ctrl+PageDown: always the tab to the right
+    key("CF", "Previous tab",     {VK_CONTROL, VK_PRIOR});   // Ctrl+PageUp: always the tab to the left
     key("CO", "Alt+Tab",          {VK_MENU, VK_TAB});
     key("CP", "Back",             {VK_MENU, VK_LEFT});
     key("CK", "Refresh",          {VK_F5});
     // system
     key("OK", "Show desktop",     {VK_LWIN, 'D'});
-    key("OI", "Screenshot",       {VK_LWIN, VK_SHIFT, 'S'});
+    key("OI", "Screenshot",       {VK_LWIN, VK_SNAPSHOT});   // Win+PrtSc: whole screen, saved to Pictures\Screenshots
     key("OC", "Esc",              {VK_ESCAPE});
     table_["OP"] = Act{"Scroll mode", [this] {
         scrollMode_ = true;

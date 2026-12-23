@@ -81,7 +81,7 @@ int main(int argc, char** argv) {
 
     // names must match default_commands.cpp
     std::vector<Item> items = {
-        {"volume up", "Volume up"},          {"volume down", "Volume down"},
+        {"set volume to thirty", "Set volume"}, {"volume down", "Volume down"},
         {"mute", "Mute / unmute"},           {"play some music", "Play / pause"},
         {"next song", "Next track"},         {"previous song", "Previous track"},
         {"show desktop", "Show desktop"},    {"take a screenshot", "Screenshot"},
@@ -89,6 +89,7 @@ int main(int argc, char** argv) {
         {"scroll down", "Scroll down"},      {"scroll up", "Scroll up"},
         {"open chrome", "Open Chrome"},      {"open notepad", "Open Notepad"},
         {"open calculator", "Open Calculator"}, {"open settings", "Open Settings"},
+        {"open youtube", "Open YouTube"},    {"open vs code", "Open VS Code"},
         {"lock the computer", "Lock computer"},
         // normal speech that must NOT trigger anything
         {"what time is it", ""},             {"tell me a joke", ""},
