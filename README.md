@@ -1,34 +1,55 @@
-# Hand-Gestures-Control
+# Vision
 
 Offline hand-gesture and voice control for Windows, written in C++. Everything runs on the CPU, with no cloud services.
 
-> **Status.** The **hand-gesture app** and the **voice engine** each work and are measured. A combined program, `vision`, puts them in one window with the voice on its own thread. It is written but **not yet tested on real hardware**. See [Roadmap](#roadmap).
+Say **"Vision, set volume to 30"**, **"Vision, search YouTube for lofi music"** or **"Vision, open file report"**, or scroll a page by pointing at the webcam. Gestures and voice can run alone or together, from a small control panel that stays out of the way.
+
+## Why I built it
+
+It started with scrolling. I was tired of reaching for the arrow keys, so I built a webcam gesture app to scroll and control media hands-free, and kept adding gestures as I used it. Then, after watching an edit of the series *VisionQuest*, I wanted a laptop I could simply talk to, so I added offline voice control and combined the two into one program, named after the series. Most of the work since has gone into making it **reliable**: measuring accuracy and building guards so it does not run a command you did not give.
 
 ## What it does
 
-**Gestures.** A webcam tracks one hand and recognises six hand shapes. Short sequences of shapes trigger actions: media keys, tabs, screenshot, scrolling.
+**Gestures.** A webcam tracks one hand (MediaPipe palm detection and hand landmarks, run with OpenCV DNN) and recognises six hand shapes. Short sequences of shapes trigger actions: media keys, tabs, screenshot, scrolling, mic mute.
 
-**Voice.** A microphone feeds [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`base.en`, CPU only). Saying "Hey Vision, set volume to 30" runs the command. A filter makes sure a command only runs when the match is clear, so ordinary speech does nothing.
+**Voice.** The microphone feeds [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`base.en`, CPU only). Commands start with the wake word **"Vision"**. A command only runs when the match is clear; ordinary speech, and sound from videos or music, does nothing.
 
-## Programs
+**Control panel.** A small always-on-top panel in the bottom-right corner shows the camera, what Vision heard and what it did, with three buttons: **LIVE / DRY RUN**, **MIC**, **STOP**. It never takes the keyboard focus, so key presses from gestures and voice always reach the window you are using.
 
-| Program | What it is | Starts |
-|---|---|---|
-| `gesture` | The hand-gesture app (camera window) | **Live**: it presses real keys from the first frame |
-| `vision` | Gestures and voice in one program: camera window with a voice panel, voice on its own thread | **Live**. Start with `--dry-run`, or press `L` in the window, to switch to dry run |
-| `vision_cli` | Hands-free voice control in a console: wake phrase, then command | Dry run |
-| `stt_cli` | Voice test tool: speak or type a sentence and see how it is decided | Dry run |
-| `accuracy_test` | Measures voice accuracy, wrong commands and false triggers; writes a CSV | Never runs commands |
+## Running it
 
-The voice-only programs (`vision_cli`, `stt_cli`) are dry-run unless you pass `--live`. In dry run they print what they *would* do and press nothing.
+```
+.\build\Release\vision.exe
+```
+
+It asks for a mode: **Gestures only**, **Voice only**, or **Both**. Skip the question with `--mode gestures`, `--mode voice` or `--mode both`.
+
+- It starts **live** (commands really run). Use `--dry-run`, or the LIVE button, to only show what would happen.
+- **Ctrl+Alt+Q** quits from anywhere; **Ctrl+Alt+M** mutes or unmutes the microphone from anywhere.
+- `--fast` makes whisper several times faster (about 0.3 s instead of 1.5-3 s per command) at some cost in reliability.
+
+## Voice commands
+
+Say "Vision" and the command in one go, or say "Vision", wait for the beep, then say the command.
+
+| Group | Examples |
+|---|---|
+| Volume and media | set volume to 30 (0-100, also "volume 30 percent", "volume to thirty"), volume down, mute, play / pause, next song, previous song |
+| Windows and browser | show desktop, take a screenshot, next tab, previous tab, close tab, scroll up, scroll down |
+| Apps | open Chrome, Edge, Firefox, VS Code, Notepad, Calculator, File Explorer, Settings, Task Manager |
+| Websites | open YouTube, open GitHub, open Gmail |
+| Web search (Firefox) | search for black holes, google relativity, look up C++ vectors, search YouTube for lofi music, search GitHub for whisper cpp |
+| Files | open file report, run file setup: looks in Desktop, Documents and Downloads. Programs and scripts ask for a spoken "yes" first. |
+| Microphone | mute mic (unmute with Ctrl+Alt+M, the MIC button, or the open palm -> fist gesture) |
+| Vision itself | pause listening, resume listening |
+| Asks first | lock computer (runs only after you say "yes") |
 
 ## Hand gestures
 
-Six shapes: **O** open palm, **F** fist, **P** peace sign, **I** pointing, **C** pinch (thumb and index, other fingers down), **K** OK sign.
+Six shapes: **O** open palm, **F** fist, **P** peace sign, **I** pointing, **C** pinch, **K** OK sign.
 
 - **Arm:** hold an open palm for 1 second. **Disarm:** hold a fist for 1 second.
-- No single gesture triggers anything. Hold a shape for 0.3 s to enter it, then enter a second one within 1.5 s.
-- A bad sequence is cancelled and says so on screen.
+- No single gesture triggers anything. Hold a shape for 0.3 s to enter it, then a second one within 1.5 s.
 
 | Sequence | Action | Sequence | Action |
 |---|---|---|---|
@@ -38,132 +59,110 @@ Six shapes: **O** open palm, **F** fist, **P** peace sign, **I** pointing, **C**
 | P then C | Volume up | C then P | Back |
 | P then K | Volume down | C then K | Refresh |
 | O then K | Show desktop | O then I | Screenshot |
-| O then C | Esc | O then P | Scroll mode |
+| O then C | Esc | O then F | Mic mute on / off |
+| O then P | Scroll mode | | |
 
-**Scroll mode:** point to scroll up, pinch to scroll down (hold to keep scrolling), open palm to leave. The speed is fixed at 10 wheel ticks per second.
+**Scroll mode:** point to scroll up, pinch to scroll down, open palm to leave.
 
-**Quit:** `Esc` or `q` in the window, or `Ctrl+Alt+Q` from anywhere.
-
-> The gesture app **starts live**. To start in dry run, set `liveKeys = 0` near the top of `main()` in `main.cpp` and rebuild.
-
-## Voice commands
-
-Say "Hey Vision" followed by a command, or say "Hey Vision", wait for the beep, then the command.
-
-- **Sound and media:** set volume to *N* (0-100, e.g. "set volume to 30", "volume 30 percent", "volume to thirty"), volume down, mute, play / pause, next song, previous song
-- **Windows and browser:** show desktop, take a screenshot, next tab, previous tab, close tab, scroll up, scroll down
-- **Apps:** open Chrome, Edge, Firefox, VS Code, Notepad, Calculator, File Explorer, Settings, Task Manager
-- **Websites** (default browser): open YouTube, open GitHub, open Gmail
-- **Risky:** lock computer. It asks first, and only runs after you say "yes".
-
-### How a command gets accepted
+## How it avoids wrong commands
 
 ```
-microphone -> speech detector -> whisper.cpp -> wake phrase -> command router -> action
+microphone -> speech detector -> whisper.cpp -> wake word -> guards -> command router -> action
 ```
 
-1. **Speech detector.** Cuts the audio into utterances using the room-noise level measured for 2 seconds at start.
-2. **Whisper.** Transcribes each utterance on the CPU. A short list of the commands is given to whisper as context, which makes it mishear them less.
-3. **Wake phrase.** The text must start with "Hey Vision", with tolerance for common mishearings such as "hi vision" or "division".
-4. **Command router.** Cleans the text ("can you", "please", "the" are dropped) and compares it with every known phrase. A command runs only if all of these hold:
-   - match score is at least **0.90**
-   - the best command beats the runner-up by at least **0.05**
-   - whisper's confidence in its own words is at least **0.30**
-   - whisper's "this was not speech" probability is at most **0.60**
-5. **Action.** Key presses and mouse wheel through `SendInput`, apps through `ShellExecute`.
+1. **Speech detector.** Calibrates on 2 s of room noise, then cuts the audio into utterances.
+2. **Whisper,** given the list of commands as context, which makes it mishear them far less (see results).
+3. **Command router.** Cleans the text ("can you", "please" and similar are dropped) and compares it with every known phrase by edit distance. A command runs only if the best match scores at least **0.90**, beats the runner-up by **0.05**, whisper's confidence is at least **0.30** and its no-speech estimate is at most **0.60**.
+4. **Guards against sound that is not you:**
+   - **Speaker guard.** Vision measures the PC's own audio output. If a video or song was playing while it heard a command, it becomes strict: the wake word must be exactly "Vision" and the match near-perfect (0.97).
+   - **Whisper loop guard.** Whisper sometimes repeats itself ("vision, next tab, vision, next tab, ..."). Its output is capped to what fits the clip, and a repeating transcript is cut to one copy and judged strictly.
+   - **Repeat guard.** The same command is not run twice within 1.5 s.
+   - **Confirmation.** Locking the computer and running programs need a spoken "yes".
 
-## Measured results
+## Results
 
 `accuracy_test` on 17 commands (2 repetitions each, 34 trials) and 6 ordinary sentences (2 each, 12 trials). One speaker, `base.en`, 4 threads, CPU.
 
 | Run | Setup | Correct | Wrong command | Missed | False triggers |
 |---|---|---|---|---|---|
-| 1 | Said "Hey Vision, ...", first version of the filter | 12/34 (35%) | 0 | 22 | 0/12 |
+| 1 | With a wake-phrase prefix, early filter | 12/34 (35%) | 0 | 22 | 0/12 |
 | 2 | Command only, filter fixed | 21/34 (62%) | 0 | 13 | 0/12 |
-| 3 | Same as 2, plus the command list given to whisper (`--prompt`) | **31/34 (91%)** | **0** | 3 | **0/12** |
+| 3 | Same as 2, plus the command list given to whisper | **31/34 (91%)** | **0** | 3 | **0/12** |
 
-- **Speed.** Whisper takes a median of about 1.3 s per utterance. In `vision_cli`, the time from the end of speech to the decision is about **2.1 to 2.5 s**, which includes a 0.5 s wait for silence.
-- **How much to trust these numbers.** The test set is small. 31 of 34 is consistent with a true rate anywhere from roughly 77% to 97%, and zero wrong commands in 34 trials only shows the rate is probably below 10%. Runs 2 and 3 were done in one session, so a practice effect is possible. The microphone was not recorded for these runs.
-- Reproduce with: `accuracy_test.exe models\ggml-base.en.bin 4 --prompt --hard --reps 5 --out results.csv` (`--hard` adds sentences that contain command words but are not commands, plus silence trials).
-
-## Known limitations
-
-- The wake phrase is sometimes mangled by whisper (for example "heavy" for "Hey Vision") and then ignored.
-- Single short words ("mute", "yes", "no") are the least reliable; longer phrases work better.
-- About 2 s of delay is noticeable for voice control. Whisper on the CPU is the cost.
-- Only fixed phrases work. "gonna play some music" is rejected.
-- The gesture side and the voice side each have their own key-sending code. This is planned to be merged into one shared layer.
-- With the combined program, the hand models and whisper share the CPU. Camera frame time while whisper runs has not been measured yet; `vision` prints it when you quit.
+- **How much to trust these numbers.** The test set is small: 31 of 34 is consistent with a true rate anywhere from about 77% to 97%, and zero wrong commands in 34 trials only shows the rate is probably below 10%. One speaker; runs 2 and 3 were done in one session. A larger evaluation (more speakers, background audio, `--fast` vs normal) is planned.
+- **Speed.** Whisper takes about 1.3 s per command on its own, and 2-4 s while the hand models share the CPU. With `--fast` it takes about 0.2-0.5 s, but repetition loops become more common (they are caught by the loop guard).
+- **Known limits.** Single short words ("mute", "yes") are the least reliable. Only listed phrasings work: "gonna play some music" is rejected. The speaker guard measures what the PC plays, not what the microphone hears, so with headphones it is stricter than it needs to be.
 
 ## Build
 
-**Requirements:** Windows 10/11, Visual Studio Build Tools (MSVC), CMake 3.16 or newer, Git, and [vcpkg](https://github.com/microsoft/vcpkg) with OpenCV (for example `vcpkg install opencv:x64-windows`).
+**Requirements:** Windows 10/11, Visual Studio Build Tools (MSVC), CMake 3.16 or newer (the copy included with the Build Tools works), Git, and [vcpkg](https://github.com/microsoft/vcpkg) with OpenCV (`vcpkg install opencv:x64-windows`).
 
-**First time:** run `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1`. It downloads `miniaudio.h` and the whisper model if they are missing and tells you which `.onnx` files to add.
+**First time:** run `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1`. It downloads `miniaudio.h` and the whisper model if they are missing.
 
 **Files you need in place**
-- `models/palm_detection_mediapipe_2023feb.onnx` and `models/handpose_estimation_mediapipe_2023feb.onnx`, from the [OpenCV Zoo](https://github.com/opencv/opencv_zoo) (MediaPipe palm detection and hand pose).
+- `models/palm_detection_mediapipe_2023feb.onnx` and `models/handpose_estimation_mediapipe_2023feb.onnx` (included; from the [OpenCV Zoo](https://github.com/opencv/opencv_zoo)).
 - `models/ggml-base.en.bin` (about 147 MB, not stored in git):
   ```
   Invoke-WebRequest -Uri "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin" -OutFile "models\ggml-base.en.bin"
   ```
-- `third_party/miniaudio.h` is included in the repo.
-- whisper.cpp is downloaded automatically by CMake the first time you configure (needs internet and Git).
+- whisper.cpp is downloaded by CMake the first time you configure.
 
 **Configure and build** (use your own vcpkg path)
 ```
 cmake -B build -DCMAKE_TOOLCHAIN_FILE=C:/dev/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows
 cmake --build build --config Release
 ```
-Always build and run the **Release** configuration. Debug is many times slower, especially whisper. The programs end up in `build\Release\`.
+Always use the **Release** configuration; Debug is many times slower. Close a running program before rebuilding it.
 
-**Run**
-```
-.\build\Release\gesture.exe
-.\build\Release\vision.exe
-.\build\Release\vision_cli.exe models\ggml-base.en.bin 4 --fast
-.\build\Release\stt_cli.exe models\ggml-base.en.bin
-.\build\Release\accuracy_test.exe models\ggml-base.en.bin 4 --prompt --reps 2
-```
-Options for `vision` and `vision_cli`: `--live` (commands really run; `vision` starts live anyway, `--dry-run` turns that off), `--fast` (faster whisper window), `--no-prompt`, `--vad X` (speech threshold), `--log file.csv` (event log; contains your transcripts, so it is not committed).
+**Other programs** in `build\Release\`:
+
+| Program | What it is |
+|---|---|
+| `gesture` | The original gesture-only app with a full-size camera window (starts live) |
+| `vision_cli` | Voice only, in a console (dry run unless `--live`) |
+| `stt_cli` | Speak or type a sentence and see exactly how it is decided (dry run) |
+| `accuracy_test` | Measures accuracy, wrong commands and false triggers; writes a CSV; never runs commands |
+
+`vision` writes `vision_log.csv`: every utterance, what was heard, the decision, timings, and whether the PC was playing sound. It contains what you said, so it is not committed.
 
 ## Project layout
 
 ```
-CMakeLists.txt
-main.cpp                 gesture app: camera loop
-app/
-  vision.cpp               combined program: gestures + voice (untested)
+app/vision.cpp             main program: mode picker, control panel, camera loop
+main.cpp                   original gesture-only app
 gesture/
-  hand_tracker.h           palm detector + 21 hand landmarks (OpenCV DNN, header-only)
-  gestures.h/.cpp          finger logic and the six shapes
-  sequence_engine.h/.cpp   arming, sequences, scroll mode, key sending
-  gesture_pipeline.h/.cpp  one camera frame in, gesture state and on-screen display out
-src/                     voice engine
+  hand_tracker.h           palm detector + 21 hand landmarks (OpenCV DNN)
+  gestures.*               finger logic and the six shapes
+  sequence_engine.*        arming, sequences, scroll mode
+  gesture_pipeline.*       one camera frame in, gesture state and on-screen display out
+src/
   audio_capture.*          microphone capture (miniaudio)
-  stt.*                    whisper.cpp wrapper
   utterance_detector.*     cuts the audio stream into utterances
-  command_router.*         text cleanup, matching, safety checks
-  voice_session.*          wake phrase, command and confirmation logic
-  voice_worker.*           the whole voice side on its own thread
+  stt.*                    whisper.cpp wrapper
+  command_router.*         text cleanup, fixed / number / text commands, matching, gates, loop detection
+  voice_session.*          wake word, pause, confirmation, strict mode, repeat guard
+  voice_worker.*           the whole voice side on its own thread, plus the speaker meter
   default_commands.*       the command list
-  actions.*                key presses, opening apps
-tools/                   vision_cli, stt_cli, accuracy_test
-scripts/setup.ps1        downloads miniaudio.h and the whisper model
-results/                 accuracy runs (summary and raw CSVs)
-docs/PROJECT_NOTES.md    design notes, decisions and next steps
-third_party/miniaudio.h
-models/                  .onnx models in git; whisper model downloaded
+  actions.*                key presses, opening apps, files and URLs
+  system_audio.*           speaker volume, mic mute, output meter (Windows Core Audio)
+  file_finder.*            finds a file by its spoken name
+tools/                     vision_cli, stt_cli, accuracy_test
+scripts/setup.ps1          downloads miniaudio.h and the whisper model
+results/                   accuracy runs
+docs/PROJECT_NOTES.md      design notes, decisions and next steps
+models/                    hand models in git; whisper model downloaded
 ```
 
 ## Roadmap
 
-1. Test the combined `vision` program and measure how the hand models and whisper share the CPU.
-2. Merge the two copies of the key-sending code into one shared layer.
-3. Spoken replies.
-4. An optional small local language model for free-form phrasing.
-5. Gaze mode: gaze picks a rough screen region, the cursor snaps to the nearest clickable element using UI Automation, and a pinch or a spoken "click" does the click.
-6. A proper app interface.
+1. Demo video.
+2. Unit tests for the router and voice session, run automatically on GitHub.
+3. A larger evaluation: more speakers, background audio, `--fast` vs normal, latency.
+4. One shared key-sending layer for gestures and voice.
+5. Spoken replies, and a faster dedicated wake-word detector.
+6. **Gaze mode:** gaze picks a rough screen region, the cursor snaps to the nearest clickable element (UI Automation), and a pinch or a spoken "click" does the click.
+
+The original gesture-only version is tagged [`v1-gestures`](../../tree/v1-gestures).
 
 ## Credits
 
