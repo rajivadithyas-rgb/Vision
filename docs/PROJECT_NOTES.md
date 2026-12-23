@@ -143,7 +143,7 @@ All matching and session changes were checked with typed sentences in `stt_cli` 
 
 Done: README rewritten, `vision` merged into `main` (both pushed), `v1-gestures` tag in place.
 
-1. **Spoken replies (current focus).** Discuss the design with the user first; **no code until it is agreed.** Starting idea: Windows SAPI (built in, offline) behind an interface so Piper can replace it later. Points to settle: what Vision says and when (confirmations, errors, "yes?" after the wake word, or only on request), short vs full replies, interrupting speech, and keeping the mic and the guards from hearing Vision's own voice (the speaker guard would see it as PC audio).
+1. **Spoken replies (current focus): design agreed, ready to implement** (see section 13).
 2. **Gesture redesign** (see section 12).
 3. Merge the duplicate key-sending code into one shared layer.
 4. Faster wake word: a small keyword spotter before whisper (sherpa-onnx has a C++ API).
@@ -173,3 +173,19 @@ Parts exist elsewhere, but none found combining offline voice, hand-gesture sequ
 4. If relative movement is tried again: set the anchor only after the shape has been stable for about 0.3 s, and use it only for slow drags, not swipes.
 5. Check whether `gesture/hand_tracker.h` runs the palm detector on every frame. MediaPipe normally runs it only when the hand is lost and tracks from the previous frame's landmarks in between, which is much faster. A higher frame rate might make motion gestures workable later.
 6. Move rare actions (show desktop, refresh, Esc, screenshot) to voice. Keep arming (open palm) and fist-to-disarm. Keep the old codes as a fallback setting until the new set is proven.
+
+## 13. Spoken replies: agreed design (23 Dec 2026, not implemented yet)
+
+Decided with the user; implement exactly this.
+
+- **Voice:** Windows SAPI (built in, offline). Keep it behind a small interface so Piper could replace it later, but do not build Piper now.
+- **When Vision speaks:** only for **confirmations and errors**. Nothing after successful commands, nothing on request (no "what time is it").
+- **Short and sweet:** a few words. Examples: "Lock the computer?", "Run setup?", "Didn't catch that", "File not found", "Cancelled".
+- **Beeps:** a spoken sentence **replaces** the beep where there is one (confirmation asked, failure, cancelled). Events with no sentence keep their beeps (wake: high beep; success: higher beep).
+- **Never say a confirm word in a reply** (yes, yeah, yep, confirm, do it, sure, ok, okay): "Lock the computer?", not "Say yes to confirm". Otherwise the mic could hear Vision's own "yes" and confirm by itself.
+- **While waiting for a confirmation, ignore what the mic hears during Vision's own speech** (drain or drop that audio), as a second safety in case whisper mishears part of the reply as "yes".
+- **Self-hearing guard otherwise:** the wake-word rule is enough. Replies never contain "Vision", so they cannot trigger commands. The user judged this sufficient for this project.
+- **Speaker guard:** Vision's own speech must **not** count as "PC playing audio". Exclude its speaking intervals from `speakerActive()` the same way beep intervals are excluded (`beeps_` in `voice_worker`), so a command right after a reply is not judged strictly.
+- **Interrupting:** not needed (replies are a few words).
+- **Turning it off:** a `--quiet` option that goes back to beeps only. No voice command or panel button for now.
+- Speaking must not block the voice thread for long or freeze the panel; SAPI can speak asynchronously (`SPF_ASYNC`), and the worker needs to know when speech ends (for the two guards above).
