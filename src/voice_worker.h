@@ -31,6 +31,7 @@ public:
         bool prompt = true;          // bias whisper toward the known commands
         float vad = -1.f;            // speech threshold override (< 0: calibrate)
         std::string logPath = "vision_log.csv";  // empty: no log
+        bool quiet = false;          // true: beeps only, no spoken replies
         float speakerPeak = 0.02f;   // PC output louder than this while you speak = "audio playing" -> strict mode
     };
 

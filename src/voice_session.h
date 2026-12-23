@@ -39,8 +39,15 @@ public:
     // What happened to the most recent utterance (for logging):
     std::string lastOutcome;     // e.g. "ran: Volume up", "ignored_no_wake", "rejected: ..."
     bool lastHadWake = false;    // did the utterance contain the wake phrase?
+    // A short sentence to speak for this utterance, or empty. Set only for confirmations
+    // ("Lock computer?") and errors ("Didn't catch that"); when set, it replaces the beep.
+    std::string lastReply;
+
+    static std::string confirmQuestion(const std::string& label);  // "Run program: setup.exe" -> "Run setup.exe?"
+    static std::string errorReply(const std::string& reason);      // router reason -> "File not found."
 
 private:
+    void reply(const std::string& s) { lastReply = s; }
     void runCommand(const std::string& text, float conf, float noSpeech, long long nowMs);
     void say(const std::string& s) { if (log) log(s); }
     bool isRepeat(const MatchResult& r, long long nowMs) const;

@@ -1,6 +1,6 @@
 # Vision project notes
 
-Design notes, decisions, current state and next steps. Last updated 23 December 2026, after the second long working session (in Claude Code). Written so it can be given to a new chat or session to bring an assistant up to speed: **read this file first.**
+Design notes, decisions, current state and next steps. Last updated 23 December 2026, at the end of the second long working session (in Claude Code). Written so it can be given to a new chat or session to bring an assistant up to speed: **read this file first.**
 
 ## 1. The project in short
 
@@ -21,10 +21,10 @@ Design notes, decisions, current state and next steps. Last updated 23 December 
 
 ## 2. Repository state (23 Dec 2026)
 
-- Branch **`vision`** holds all current work and is pushed: `b500421` (checkpoint) -> `636cabf` (combined app, set volume, new commands) -> `24da8bf` (modes, side panel, mic mute, search, open-file, echo guards).
-- **`main`** still holds only the original gesture app. Not yet done: tag it `v1-gestures`, then merge `vision` into `main`.
+- Branch **`vision`** holds all current work and is pushed: `b500421` (checkpoint) -> `636cabf` (combined app, set volume, new commands) -> `24da8bf` (modes, side panel, mic mute, search, open-file, echo guards) -> notes and README updates.
+- **`main`** now matches `vision`: `vision` was merged into it (`0f64fd7`) and pushed. The tag `v1-gestures` (on `03a3c86`) keeps the original gesture-only version. Keep working on `vision` and merge into `main` when a piece is finished.
 - Local branch `backup/local-vision-787ed01` keeps an old local commit that only added the whisper model and a log; nothing in it is needed, so it can be deleted.
-- **The README is out of date** (it describes the version before this session: "Hey Vision", no modes, no search/file/mic commands, no echo guards). The user said not to update it during the session; it must be updated before the repo is shown to anyone.
+- **The README is up to date** (rewritten 23 Dec 2026: modes, panel, all commands, gestures, guards, results, build, layout, roadmap, why it was built). Update it when features change.
 - Not in git, on purpose: `models/ggml-base.en.bin` (148 MB, over GitHub's limit; `scripts/setup.ps1` downloads it), `vision_log.csv` (contains spoken transcripts), `build/`.
 
 ## 3. Architecture
@@ -139,18 +139,55 @@ All matching and session changes were checked with typed sentences in `stt_cli` 
 - No Python. Clean modules, measured numbers and a demo video matter because this is for a CV.
 - The user pastes screenshots of the terminal and the app; give exact one-line commands and ask for the first `error` line when something fails.
 
-## 10. Next steps (suggested order)
+## 10. Next steps (order agreed on 23 Dec 2026)
 
-1. **Make the repo presentable:** update the README (modes, wake word "Vision", all commands, guards, panel), tag `v1-gestures` on `main`, merge `vision` into `main`, add a short "why I built it" section.
-2. **Demo video** (60-90 s): gestures scrolling, voice commands, search, open file, mic mute, the guard rejecting a video's voice.
-3. **Unit tests + CI:** a test target for the router (numbers, text commands, loop collapse, wake word) and the session (pause, confirm, strict, repeat), run on GitHub Actions.
-4. **Bigger evaluation:** 200+ trials, 2-3 speakers, quiet vs video playing, normal vs `--fast`; accuracy, wrong commands, false triggers, latency, loop rate. Tune the speaker threshold from `speaker_audio` in the log.
-5. Merge the duplicate key-sending code into one shared layer.
-6. Spoken replies (Windows SAPI first, behind an interface).
-7. Faster wake word: a small keyword spotter before whisper (sherpa-onnx has a C++ API).
-8. Optional local LLM fallback for free phrasing (llama.cpp, 1-3B, 4-bit), limited to the known commands and the same gates.
-9. **Gaze mode** (largest piece; the most distinctive feature for the CV): gaze picks a rough region, the cursor snaps to the nearest clickable element (UI Automation), pinch or "click" clicks.
+Done: README rewritten, `vision` merged into `main` (both pushed), `v1-gestures` tag in place.
+
+1. **Spoken replies: implemented** (section 13); the user still has to try it by voice.
+2. **Gesture redesign** (see section 12).
+3. Merge the duplicate key-sending code into one shared layer.
+4. Faster wake word: a small keyword spotter before whisper (sherpa-onnx has a C++ API).
+5. Optional local LLM fallback for free phrasing (llama.cpp, 1-3B, 4-bit), limited to the known commands and the same gates.
+6. **Gaze mode** (largest piece; the most distinctive feature for the CV): gaze picks a rough region, the cursor snaps to the nearest clickable element (UI Automation), pinch or "click" clicks.
+
+**Later (postponed by the user):**
+- **Demo video** (60-90 s): gestures scrolling, voice commands, search, open file, mic mute, the guard rejecting a video's voice.
+- **Unit tests + CI:** a test target for the router (numbers, text commands, loop collapse, wake word) and the session (pause, confirm, strict, repeat), run on GitHub Actions.
+- **Bigger evaluation:** 200+ trials, 2-3 speakers, quiet vs video playing, normal vs `--fast`; accuracy, wrong commands, false triggers, latency, loop rate. Tune the speaker threshold from `speaker_audio` in the log.
+- Check whether the whisper prompt (command list) is over whisper's ~224-token limit; whisper.cpp keeps only the end, so "Vision." at its start may be cut. The user chose to leave it for now.
 
 ## 11. Similar projects (for positioning)
 
 Parts exist elsewhere, but none found combining offline voice, hand-gesture sequences and gaze snapping to UI elements, in C++ on Windows: voice-to-claude, jarvis_dart, Whisper Studio, blackvoice, Node, Project Gameface (Google), Talon. Positioning for the CV: the integration, the safety guards and the measured engineering, not "first".
+
+## 12. Gesture redesign plan (discussed, not started)
+
+**Problem:** the six shapes were chosen to stay distinct from any camera angle, which made the two-shape codes reliable but arbitrary ("P then O = play/pause"). Fifteen codes are hard to remember, and frequent actions take about 2 s.
+
+**Finding from the user's own earlier tests: free motion gestures (swipes, relative dragging) do not work on this hardware.** The hand is first detected partway through a movement at the available frame rate, so the "start position" is wherever it happened to be spotted and relative distances come out wrong. Holding a shape is reliable; moving fast is not.
+
+**Plan:**
+1. **Measure first:** record each shape about 50 times at different angles and distances and build a confusion matrix (shape made vs shape seen). Suspected confusions: pinch vs OK, point vs peace. Gives a before/after number for the CV.
+2. **Logical codes:** first shape picks the group (peace = media, pinch = browser, open palm = system), the second follows one rule in every group (point = next, fist = back/previous, OK = toggle). Learn 3 groups and 3 rules instead of 15 codes.
+3. **Screen zones instead of motion:** for scroll (and maybe volume), use where the hand is now, not how it moved: point held in the top third scrolls up, bottom third down, middle stops. Independent of where the hand was first seen.
+4. If relative movement is tried again: set the anchor only after the shape has been stable for about 0.3 s, and use it only for slow drags, not swipes.
+5. Check whether `gesture/hand_tracker.h` runs the palm detector on every frame. MediaPipe normally runs it only when the hand is lost and tracks from the previous frame's landmarks in between, which is much faster. A higher frame rate might make motion gestures workable later.
+6. Move rare actions (show desktop, refresh, Esc, screenshot) to voice. Keep arming (open palm) and fist-to-disarm. Keep the old codes as a fallback setting until the new set is proven.
+
+## 13. Spoken replies (implemented 23 Dec 2026)
+
+Decided with the user; implement exactly this.
+
+- **Voice:** Windows SAPI (built in, offline). Keep it behind a small interface so Piper could replace it later, but do not build Piper now.
+- **When Vision speaks:** only for **confirmations and errors**. Nothing after successful commands, nothing on request (no "what time is it").
+- **Short and sweet:** a few words. Examples: "Lock the computer?", "Run setup?", "Didn't catch that", "File not found", "Cancelled".
+- **Beeps:** a spoken sentence **replaces** the beep where there is one (confirmation asked, failure, cancelled). Events with no sentence keep their beeps (wake: high beep; success: higher beep).
+- **Never say a confirm word in a reply** (yes, yeah, yep, confirm, do it, sure, ok, okay): "Lock the computer?", not "Say yes to confirm". Otherwise the mic could hear Vision's own "yes" and confirm by itself.
+- **While waiting for a confirmation, ignore what the mic hears during Vision's own speech** (drain or drop that audio), as a second safety in case whisper mishears part of the reply as "yes".
+- **Self-hearing guard otherwise:** the wake-word rule is enough. Replies never contain "Vision", so they cannot trigger commands. The user judged this sufficient for this project.
+- **Speaker guard:** Vision's own speech must **not** count as "PC playing audio". Exclude its speaking intervals from `speakerActive()` the same way beep intervals are excluded (`beeps_` in `voice_worker`), so a command right after a reply is not judged strictly.
+- **Interrupting:** not needed (replies are a few words).
+- **Turning it off:** a `--quiet` option that goes back to beeps only. No voice command or panel button for now.
+- **As built:** `src/tts.*` (`Speaker` interface, `makeWindowsSpeaker()`), SAPI rate 2. Replies are spoken **synchronously on the voice thread**, the same way as beeps (`ownSound` in `voice_worker.cpp`): audio heard before is kept, audio heard while Vision speaks is thrown away (in every state, which covers the confirmation guard), and the interval is excluded from the speaker guard. The panel never waits. `VoiceSession` sets `lastReply` (helpers `confirmQuestion`, `errorReply`); the worker speaks it instead of the beep. `vision_cli` does the same. COM on the voice thread is single-threaded (best for ShellExecute).
+- **Measured:** a reply takes 1.3-2.5 s in total; about 0.4 s of that is before the first word (the sound device opening) and only ~0.1 s after the last word, so a "yes" said after hearing the question is not lost.
+- **Replies:** "Lock computer?", "Run setup.exe?" (documents open without asking); "Cancelled."; "Didn't catch that."; "File not found."; "Two files match. Say more of the name."; "Search for what?"; "Which number?"; "Number out of range.". Pause/resume and success keep their beeps.

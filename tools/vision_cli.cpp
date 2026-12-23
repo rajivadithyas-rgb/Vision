@@ -1,5 +1,5 @@
 // Vision, hands-free (console version).
-//   vision_cli [model] [threads] [--live] [--fast] [--no-prompt] [--vad X]
+//   vision_cli [model] [threads] [--live] [--fast] [--no-prompt] [--quiet] [--vad X]
 // Say "Vision, set volume to 30" (or "Vision", wait for the beep, then the command).
 // Without --live nothing is pressed or opened: it only says what it WOULD do. Ctrl+C quits.
 #define NOMINMAX
@@ -11,6 +11,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -20,6 +21,7 @@
 #include "command_router.h"
 #include "default_commands.h"
 #include "stt.h"
+#include "tts.h"
 #include "utterance_detector.h"
 #include "voice_session.h"
 
@@ -32,7 +34,7 @@ static BOOL WINAPI onCtrl(DWORD) {
 int main(int argc, char** argv) {
     std::string model = "models/ggml-base.en.bin";
     int threads = 4, positional = 0;
-    bool live = false, fast = false, usePrompt = true;
+    bool live = false, fast = false, usePrompt = true, quiet = false;
     float vadOverride = -1.f;
     std::string logPath = "vision_log.csv";
     for (int i = 1; i < argc; ++i) {
@@ -40,6 +42,7 @@ int main(int argc, char** argv) {
         if (a == "--live") live = true;
         else if (a == "--fast") fast = true;
         else if (a == "--no-prompt") usePrompt = false;
+        else if (a == "--quiet") quiet = true;
         else if (a == "--vad" && i + 1 < argc) vadOverride = std::stof(argv[++i]);
         else if (a == "--log" && i + 1 < argc) logPath = argv[++i];
         else if (positional == 0) { model = a; ++positional; }
@@ -72,21 +75,33 @@ int main(int argc, char** argv) {
     const float threshold = vadOverride > 0.f ? vadOverride : UtteranceDetector::calibrate(mic.drain());
     UtteranceDetector detector(threshold);
 
-    std::vector<float> carry;  // audio drained before a beep, to be processed next loop
-    // play a cue without losing the audio around it, and without hearing the cue itself
-    auto cue = [&](int hz, int ms) {
+    std::vector<float> carry;  // audio drained before a beep or reply, to be processed next loop
+    // play a beep or a spoken reply without losing the audio around it, and without hearing it
+    auto ownSound = [&](auto play) {
         auto before = mic.drain();
         carry.insert(carry.end(), before.begin(), before.end());
-        actions::beep(hz, ms);
-        mic.drain();  // discard what the mic picked up during the beep
+        play();
+        mic.drain();  // discard what the mic picked up meanwhile
     };
+    auto cue = [&](int hz, int ms) { ownSound([&] { actions::beep(hz, ms); }); };
+    std::unique_ptr<Speaker> speaker;
+    if (!quiet) {
+        std::string err;
+        speaker = makeWindowsSpeaker(err);
+        if (!speaker) std::cout << err << "\n";
+    }
 
-    int utterances = 0, wakes = 0, ran = 0;
+    int utterances = 0, wakes = 0, ran = 0, result = 0;
     VoiceSession session(router);
     session.dryRun = !live;
     session.log = [](const std::string& s) { std::cout << "  " << s << std::endl; };
     session.onWake = [&] { ++wakes; cue(880, 70); };
-    session.onResult = [&](bool ok) { if (ok) ++ran; cue(ok ? 1320 : 330, ok ? 60 : 140); };
+    session.onResult = [&](bool ok) { if (ok) ++ran; result = ok ? 1 : -1; };
+    auto feedback = [&] {  // a spoken reply replaces the beep
+        if (!session.lastReply.empty() && speaker) ownSound([&] { speaker->say(session.lastReply); });
+        else if (result != 0) cue(result > 0 ? 1320 : 330, result > 0 ? 60 : 140);
+        result = 0;
+    };
 
     std::cout << "\nMode: " << (live ? "LIVE (commands really run)" : "DRY RUN (nothing is sent)")
               << ", " << (fast ? "fast" : "normal") << " whisper window, command prompt "
@@ -133,6 +148,7 @@ int main(int argc, char** argv) {
                       << ", about " << std::setprecision(0) << UtteranceDetector::kHangoverMs + res.ms
                       << " ms after you stopped talking)\n";
             session.handle(res.text, res.confidence, res.noSpeechProb, nowMs);
+            feedback();
             logRow(nowMs, res, session.lastHadWake, session.lastOutcome);
         }
     }

@@ -2,10 +2,13 @@
 
 #include <chrono>
 #include <fstream>
+#include <functional>
+#include <memory>
 #include <vector>
 
 #include "actions.h"
 #include "system_audio.h"
+#include "tts.h"
 #include "default_commands.h"
 #include "utterance_detector.h"
 #include "voice_session.h"
@@ -107,12 +110,15 @@ void VoiceWorker::run() {
         st_.phase = "listening";
     }
 
-    std::vector<float> carry;  // audio drained before a beep, processed on the next pass
-    auto cue = [&](int hz, int ms) {  // play a beep without losing audio or hearing the beep
+    std::vector<float> carry;  // audio drained before a beep or reply, processed on the next pass
+    // Vision's own sound (a beep or a spoken reply): keep the audio heard before it, then throw away
+    // what the mic picks up while it plays, so Vision never hears itself (not even its own "yes").
+    // The interval is also excluded from the speaker guard: Vision's voice is not "the PC playing sound".
+    auto ownSound = [&](const std::function<void()>& play) {
         auto before = mic_.drain();
         carry.insert(carry.end(), before.begin(), before.end());
         const long long from = nowMs();
-        actions::beep(hz, ms);
+        play();
         {
             std::lock_guard<std::mutex> lk(meterMu_);
             beeps_.emplace_back(from, nowMs() + 200);  // the sound device lags a little behind
@@ -120,6 +126,14 @@ void VoiceWorker::run() {
         }
         mic_.drain();
     };
+    auto cue = [&](int hz, int ms) { ownSound([&] { actions::beep(hz, ms); }); };
+
+    std::unique_ptr<Speaker> speaker;  // created on this thread, used only here
+    if (!cfg_.quiet) {
+        std::string err;
+        speaker = makeWindowsSpeaker(err);
+        if (!speaker) { std::lock_guard<std::mutex> lk(mu_); st_.outcome = err; }
+    }
 
     VoiceSession session(router_);
     session.log = [&](const std::string& s) {
@@ -130,9 +144,18 @@ void VoiceWorker::run() {
         { std::lock_guard<std::mutex> lk(mu_); ++st_.wakes; }
         cue(880, 70);
     };
+    int result = 0;  // this utterance: 0 nothing, 1 ran, -1 rejected or cancelled
     session.onResult = [&](bool ok) {
         if (ok) { std::lock_guard<std::mutex> lk(mu_); ++st_.ran; }
-        cue(ok ? 1320 : 330, ok ? 60 : 140);
+        result = ok ? 1 : -1;
+    };
+    // after each utterance: a spoken reply replaces the beep; otherwise beep as before
+    auto feedback = [&] {
+        if (!session.lastReply.empty() && speaker)
+            ownSound([&] { speaker->say(session.lastReply); });
+        else if (result != 0)
+            cue(result > 0 ? 1320 : 330, result > 0 ? 60 : 140);
+        result = 0;
     };
 
     std::ofstream csv;
@@ -189,6 +212,7 @@ void VoiceWorker::run() {
             session.dryRun = !live_;
             session.strict = speaker;
             session.handle(res.text, res.confidence, res.noSpeechProb, speechEndMs);
+            feedback();
             logRow(decidedMs, res, session.lastHadWake, session.lastOutcome, speaker);
 
             if (session.paused()) { setPhase("paused (say \"resume listening\")"); continue; }
