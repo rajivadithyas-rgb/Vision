@@ -102,13 +102,15 @@ microphone -> speech detector -> whisper.cpp -> wake word -> guards -> command r
 - **How much to trust these numbers.** The test set is small: 31 of 34 is consistent with a true rate anywhere from about 77% to 97%, and zero wrong commands in 34 trials only shows the rate is probably below 10%. One speaker; runs 2 and 3 were done in one session. A larger evaluation (more speakers, background audio, `--fast` vs normal) is planned.
 - **Speed.** Whisper takes about 1.3 s per command on its own, and 2-4 s while the hand models share the CPU. With `--fast` it takes about 0.2-0.5 s, but repetition loops become more common (they are caught by the loop guard).
 - **Gestures.** Measured with `gesture_eval` (six shapes, straight / tilted / far): 88% of frames correct at first, with fists far away often read as a pinch. A new pinch rule chosen from measured hand distances raised it to **98.8%**, and fist-read-as-pinch from 36 of 150 frames to 0 (see `results/gesture_runs.md`).
+- **Hand tracking.** The slow palm detector now runs only when the hand is lost; in between, the hand is followed from the last frame's landmarks. Model time per frame went from about 88 ms to **16 ms**, with the detector running on 8% of frames. In that run (bright light and a mirror behind the hand) accuracy was 89%, lower than the 98.8% run, mostly a tilted fist drifting to "open palm" and rounds at about 120 cm (see `results/gesture_runs.md`).
+- **Gaze mode (experiment, stopped).** Pointing at the screen by turning the head, then snapping to the nearest button, was built and measured in three steps but not added to the app. The face was found in 100% of frames; head angles come from MediaPipe's 468-point face model, because the simpler YuNet points barely followed nodding. Pointing error was about **1.3 cm** with 0.8 cm wobble on a 30 cm screen; smoothing could not remove the wobble, since it is real head movement. Snapping to UI Automation elements needed several rounds of rules before the highlight stopped flickering (231 changes a minute down to 36, flicker-backs 38 to 0). It worked, but did not feel reliable enough to use every day, so it was stopped before clicking was added. Details and every run: `results/head_pointing_runs.md`.
 - **Known limits.** Single short words ("mute", "yes") are the least reliable. Only listed phrasings work: "gonna play some music" is rejected. The speaker guard measures what the PC plays, not what the microphone hears, so with headphones it is stricter than it needs to be.
 
 ## Build
 
 **Requirements:** Windows 10/11, Visual Studio Build Tools (MSVC), CMake 3.16 or newer (the copy included with the Build Tools works), Git, and [vcpkg](https://github.com/microsoft/vcpkg) with OpenCV (`vcpkg install opencv:x64-windows`).
 
-**First time:** run `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1`. It downloads `miniaudio.h`, the whisper model and the two hand models if they are missing.
+**First time:** run `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1`. It downloads `miniaudio.h`, the whisper model and the two hand models if they are missing (and the two face models, used only by the gaze experiment).
 
 **Files you need in place**
 - `models/palm_detection_mediapipe_2023feb.onnx` and `models/handpose_estimation_mediapipe_2023feb.onnx` (about 4 MB each, not stored in git; `setup.ps1` downloads them): MediaPipe palm detection and hand landmarks from the [OpenCV Zoo](https://github.com/opencv/opencv_zoo), under the Apache 2.0 licence.
@@ -134,6 +136,7 @@ Always use the **Release** configuration; Debug is many times slower. Close a ru
 | `stt_cli` | Speak or type a sentence and see exactly how it is decided (dry run) |
 | `accuracy_test` | Measures accuracy, wrong commands and false triggers; writes a CSV; never runs commands |
 | `gesture_eval` | Measures hand-shape recognition: asks for each shape straight on, tilted and far away, and writes a confusion matrix to `results/gesture_eval.md`; never presses keys |
+| `face_check`, `pointing_eval`, `snap_check` | The gaze-mode experiment: is the face found, how well head pointing hits dots on screen, and what it would snap to. They never click or move the mouse, and save only numbers |
 
 `vision` writes `vision_log.csv`: every utterance, what was heard, the decision, timings, and whether the PC was playing sound. It contains what you said, so it is not committed.
 
@@ -160,9 +163,11 @@ src/
   file_finder.*            finds a file by its spoken name
   tts.*                    spoken replies (Windows voice, SAPI)
   dictation.*              type mode: what to type, "new line", "delete that", phantom-text filter
-tools/                     vision_cli, stt_cli, accuracy_test, gesture_eval
-scripts/setup.ps1          downloads miniaudio.h, the whisper model and the hand models
-results/                   accuracy runs
+gaze/                      gaze-mode experiment (not used by the app): face points, head angles,
+                           calibration and smoothing, on-screen markers, UI Automation snapping
+tools/                     vision_cli, stt_cli, accuracy_test, gesture_eval, and the gaze tools
+scripts/setup.ps1          downloads miniaudio.h, the whisper model, and the hand and face models
+results/                   measured runs (voice, gestures, gaze experiment)
 docs/PROJECT_NOTES.md      design notes, decisions and next steps
 models/                    all models downloaded by setup.ps1 (not in git)
 ```
@@ -174,7 +179,7 @@ models/                    all models downloaded by setup.ps1 (not in git)
 3. A larger evaluation: more speakers, background audio, `--fast` vs normal, latency.
 4. One shared key-sending layer for gestures and voice.
 5. Spoken replies, and a faster dedicated wake-word detector.
-6. **Gaze mode:** gaze picks a rough screen region, the cursor snaps to the nearest clickable element (UI Automation), and a pinch or a spoken "click" does the click.
+6. ~~Gaze mode~~: tried as an experiment and stopped (see Results).
 
 The original gesture-only version is tagged [`v1-gestures`](../../tree/v1-gestures).
 
