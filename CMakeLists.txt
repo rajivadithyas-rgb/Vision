@@ -35,6 +35,13 @@ target_compile_definitions(pointing_eval PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/
     RESULTS_DIR="${CMAKE_SOURCE_DIR}/results" CALIB_FILE="${CMAKE_SOURCE_DIR}/gaze_calibration.txt")
 target_link_libraries(pointing_eval PRIVATE ${OpenCV_LIBS} user32 gdi32)
 
+# ---- snap_check: gaze mode step 3, what would be picked (UI Automation), never clicks
+add_executable(snap_check tools/snap_check.cpp)
+target_include_directories(snap_check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(snap_check PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models"
+    RESULTS_DIR="${CMAKE_SOURCE_DIR}/results" CALIB_FILE="${CMAKE_SOURCE_DIR}/gaze_calibration.txt")
+target_link_libraries(snap_check PRIVATE ${OpenCV_LIBS} user32 gdi32 ole32 oleaut32 uiautomationcore)
+
 add_executable(gesture main.cpp)
 target_compile_definitions(gesture PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models")
 target_link_libraries(gesture PRIVATE gesture_lib)

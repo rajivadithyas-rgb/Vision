@@ -33,3 +33,20 @@ What was learned:
 - Bottom-row dots were the weakest (nodding down is the harder direction).
 
 Result: about 1.3 cm error and 0.8 cm shake on a 30 cm screen. Not enough for exact pixels, enough to pick the nearest button, which is how gaze mode clicks (next step: snap to the nearest clickable element, keep the highlight there until the nose clearly moves away, numbers when several are close).
+
+## Snapping to what can be clicked (step 3)
+
+Measured with `snap_check`: Windows UI Automation lists the buttons, links, tabs, menu items, list items and boxes of the window under the pointer (on its own thread, about twice a second); the pick is the nearest one, a blue outline goes around it, and crowded ones get numbers. Nothing is clicked. Names of buttons are never saved. About 40-50 s of pointing at things in the Claude app and Explorer each run.
+
+| Run | Snapping rules | Pick changes per minute | Flicked back within 1 s | Something picked |
+|---|---|---|---|---|
+| `snap_check_mouse_first.md` (mouse, for comparison) | first version | 96 | 2 | 69% |
+| `snap_check_head_first.md` | first version: reach 2 cm, keep 1.5 cm; only switching between two things waited (0.25 s) | 231 | 38 | 65% |
+| `snap_check_head_dwell.md` | every change waits 0.3 s; reach 2.5 cm, keep 2 cm; snapping uses the pointer averaged over 0.15 s | 58 | 7 | 66% |
+| `snap_check_head_grace.md` | also: a pick missing from one listing is kept 0.6 s, and recognised by place (60% overlap) if its name changed | **36** | **0** | **77%** |
+
+What was learned:
+- With the head's ~1 cm wobble, any change that happens at once flickers: leaving a button or picking one up from empty space happened instantly in the first version, so the pick went button, nothing, button many times a second.
+- After the wait was made the same for every change, the main cause left was the picked button dropping out of a fresh listing (24 of 52 changes): some apps rename or resize a button on hover, or a listing misses it. Keeping it for a moment and matching by place fixed that (5 of 25).
+- Listing a window took about 50 ms in the Claude app (about 100 clickable things) and 27 ms in Explorer (about 21), off the pointing thread.
+- Not measured yet: Firefox pages (often hundreds of links) and Settings.
