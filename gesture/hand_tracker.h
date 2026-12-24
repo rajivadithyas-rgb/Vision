@@ -235,3 +235,96 @@ private:
     float conf_;
     cv::dnn::Net net_;
 };
+
+// ---------------------------------------------------------------- detect once, then track
+// The palm detector is the slow model. Once a hand is found, the next frame's hand is looked for
+// where the last frame's landmarks put it: a palm box is made from those landmarks and only the
+// landmark model runs. The detector runs again only when the landmark model loses the hand
+// (its confidence drops), and then in the same frame, so a lost hand costs no extra frame.
+class HandTracker {
+public:
+    // everyFrame: run the detector on every frame, as before (for measuring the difference).
+    HandTracker(const std::string& modelDir, bool everyFrame = false)
+        : det_(modelDir + "/palm_detection_mediapipe_2023feb.onnx"),
+          pose_(modelDir + "/handpose_estimation_mediapipe_2023feb.onnx"),
+          everyFrame_(everyFrame) {}
+
+    // Fills 21 landmarks and returns true when a hand is seen.
+    bool track(const cv::Mat& bgr, std::vector<cv::Point2f>& lm) {
+        detMs_ = lmMs_ = 0.0;
+        detected_ = false;
+        cv::TickMeter t;
+        if (tracking_ && !everyFrame_) {
+            t.start();
+            const bool ok = pose_.infer(bgr, roi_, lm);
+            t.stop();
+            lmMs_ += t.getTimeMilli();
+            if (ok && sane(bgr, lm)) { roi_ = fromLandmarks(lm); return true; }
+            tracking_ = false;  // lost it: look for it with the detector, now
+        }
+        t.reset(); t.start();
+        const std::vector<Palm> palms = det_.detect(bgr, 1);
+        t.stop();
+        detMs_ = t.getTimeMilli();
+        detected_ = true;
+        for (const Palm& p : palms) {
+            t.reset(); t.start();
+            const bool ok = pose_.infer(bgr, p, lm);
+            t.stop();
+            lmMs_ += t.getTimeMilli();
+            if (!ok) continue;
+            // how big the detector's box is next to the landmark palm, so tracked boxes match it
+            const float side = palmSide(lm);
+            if (side > 1.f) boxScale_ = std::clamp(std::max(p.x2 - p.x1, p.y2 - p.y1) / side, 0.8f, 3.f);
+            roi_ = fromLandmarks(lm);
+            tracking_ = true;
+            return true;
+        }
+        return false;
+    }
+
+    bool detectorRan() const { return detected_; }  // this frame used the palm detector
+    double detectorMs() const { return detMs_; }
+    double landmarkMs() const { return lmMs_; }
+
+private:
+    // the 7 points the palm detector gives, taken from the 21 landmarks: wrist, index/middle/ring/
+    // pinky bases, thumb base and thumb joint (the order MediaPipe's palm model uses)
+    static constexpr int kPalmIdx[7] = {0, 5, 9, 13, 17, 1, 2};
+
+    static float palmSide(const std::vector<cv::Point2f>& lm) {
+        cv::Point2f mn(1e9f, 1e9f), mx(-1e9f, -1e9f);
+        for (int i : kPalmIdx) {
+            mn.x = std::min(mn.x, lm[i].x); mn.y = std::min(mn.y, lm[i].y);
+            mx.x = std::max(mx.x, lm[i].x); mx.y = std::max(mx.y, lm[i].y);
+        }
+        return std::max(mx.x - mn.x, mx.y - mn.y);
+    }
+
+    Palm fromLandmarks(const std::vector<cv::Point2f>& lm) const {
+        Palm p{};
+        cv::Point2f c(0.f, 0.f);
+        for (int j = 0; j < 7; ++j) { p.lm[j] = lm[kPalmIdx[j]]; c += p.lm[j]; }
+        c *= 1.f / 7.f;
+        const float half = 0.5f * boxScale_ * palmSide(lm);
+        p.x1 = c.x - half; p.y1 = c.y - half;
+        p.x2 = c.x + half; p.y2 = c.y + half;
+        p.score = 1.f;
+        return p;
+    }
+
+    // a tracked hand that shrank to a few pixels or left the image is treated as lost
+    static bool sane(const cv::Mat& img, const std::vector<cv::Point2f>& lm) {
+        if (lm.size() != 21 || cv::norm(lm[0] - lm[9]) < 8.0) return false;
+        const cv::Point2f w = lm[0];
+        return w.x > -img.cols * 0.1f && w.x < img.cols * 1.1f && w.y > -img.rows * 0.1f && w.y < img.rows * 1.1f;
+    }
+
+    PalmDetector det_;
+    HandPose pose_;
+    bool everyFrame_;
+    bool tracking_ = false, detected_ = false;
+    Palm roi_{};
+    float boxScale_ = 1.5f;
+    double detMs_ = 0.0, lmMs_ = 0.0;
+};

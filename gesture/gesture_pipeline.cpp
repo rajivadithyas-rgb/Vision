@@ -26,20 +26,18 @@ static const int CONN[][2] = {
     {9,13},{13,14},{14,15},{15,16},{13,17},{17,18},{18,19},{19,20},{0,17}};
 
 GesturePipeline::GesturePipeline(const std::string& modelDir)
-    : palmDet_(modelDir + "/palm_detection_mediapipe_2023feb.onnx"),
-      handPose_(modelDir + "/handpose_estimation_mediapipe_2023feb.onnx") {}
+    : tracker_(modelDir) {}
 
 void GesturePipeline::process(cv::Mat& frame, bool live, int speedSlider) {
     cv::flip(frame, frame, 1);
     tm_.reset(); tm_.start();
-    const std::vector<Palm> palms = palmDet_.detect(frame, 1);
+    std::vector<cv::Point2f> lm;
+    const bool found = tracker_.track(frame, lm);
     bool hasHand = false;
     Sym raw = Sym::None;
     float pinchR = 0.f, reach = 0.f;
 
-    for (const auto& palm : palms) {
-        std::vector<cv::Point2f> lm;
-        if (!handPose_.infer(frame, palm, lm)) continue;
+    if (found) {
         hasHand = true;
         for (auto& c : CONN)
             cv::line(frame, lm[c[0]], lm[c[1]], {0, 255, 0}, 2);
@@ -50,7 +48,6 @@ void GesturePipeline::process(cv::Mat& frame, bool live, int speedSlider) {
         const cv::Point org((int)lm[0].x - 40, std::max(20, (int)lm[0].y + 30));
         cv::putText(frame, s, org, cv::FONT_HERSHEY_SIMPLEX, 0.6, {0, 255, 255}, 2);
         raw = classify(f, lm, pinchR, reach);
-        break;
     }
 
     const float rate = std::max(1, speedSlider) / 5.0f;

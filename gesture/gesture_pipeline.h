@@ -24,8 +24,7 @@ public:
     const SequenceEngine& engine() const { return engine_; }
 
 private:
-    PalmDetector palmDet_;
-    HandPose handPose_;
+    HandTracker tracker_;
     SequenceEngine engine_;
     cv::TickMeter tm_;
     double frameMs_ = 0.0;
