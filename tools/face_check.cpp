@@ -346,6 +346,7 @@ int main(int argc, char** argv) {
         if (recording && quit) frames.resize(stepStart[s]);
     }
     cv::destroyAllWindows();
+    cap.release();  // let go of the camera now, not when Enter is pressed: another tool may need it
     if (frames.empty()) { std::cout << "Nothing recorded, nothing saved.\n"; return 0; }
     save(frames, out, label);
     std::cout << summary(frames, label) << "\nSaved " << out << ".md and " << out << "_frames.csv\n(Press Enter to close.)\n";

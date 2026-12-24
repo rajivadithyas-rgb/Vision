@@ -28,6 +28,13 @@ target_include_directories(face_check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(face_check PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models" RESULTS_DIR="${CMAKE_SOURCE_DIR}/results")
 target_link_libraries(face_check PRIVATE ${OpenCV_LIBS} user32 gdi32)
 
+# ---- pointing_eval: gaze mode step 2, calibrate head pointing and measure it on 9 dots
+add_executable(pointing_eval tools/pointing_eval.cpp)
+target_include_directories(pointing_eval PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(pointing_eval PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models"
+    RESULTS_DIR="${CMAKE_SOURCE_DIR}/results" CALIB_FILE="${CMAKE_SOURCE_DIR}/gaze_calibration.txt")
+target_link_libraries(pointing_eval PRIVATE ${OpenCV_LIBS} user32 gdi32)
+
 add_executable(gesture main.cpp)
 target_compile_definitions(gesture PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models")
 target_link_libraries(gesture PRIVATE gesture_lib)

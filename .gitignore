@@ -3,11 +3,15 @@ build/
 .vs/
 
 # model files are not stored here: scripts/setup.ps1 downloads them from their sources
-# (whisper from Hugging Face; the hand models from the OpenCV Zoo, Apache 2.0)
+# (whisper from Hugging Face; hand and face models from the OpenCV Zoo and MediaPipe, Apache 2.0)
 models/*.bin
 models/*.onnx
+models/*.tflite
 
 # generated logs: they contain what you said out loud
 vision_log.csv
 accuracy_results.csv
 *.log
+
+# your head pointer calibration (numbers only), made by pointing_eval
+gaze_calibration.txt

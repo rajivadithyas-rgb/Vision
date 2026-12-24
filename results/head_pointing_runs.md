@@ -14,3 +14,22 @@ What was learned:
 - Its nose point barely follows nodding: in the first run the top-to-bottom change (0.026) was about the size of the shake when still (0.010), with clear nods. Five rough points do not carry enough up-down information.
 - MediaPipe's 468-point face model, run on the face YuNet found (cut out 1.5x larger, eyes levelled), gives 3D points; turn and nod come from cheek-to-cheek and chin-to-forehead vectors. Both directions now move many times more than the shake.
 - So gaze mode uses YuNet to find the face and the 468-point model to measure the head angles. Calibration (next step) maps the angles to the screen; nod came out with up as positive, which calibration takes care of.
+
+## Pointing at the screen (step 2)
+
+Measured with `pointing_eval`: calibrate on 5 dots (middle and corners at 10%/90%; each dot records 0.8 s once the head is still, and a dot that does not fit the other four is shown again), then 9 test dots in a 3x3 grid at 15%/50%/85%. The real mouse never moves. Error: average distance from the dot while holding. Shake: spread around the ring's own average. Both after smoothing (One Euro filter, min cutoff 1 Hz, beta 0.005).
+
+| Run | Test protocol | Fine control | Error (median) | Shake (median) | Time to reach |
+|---|---|---|---|---|---|
+| `pointing_eval_timed.md` | 1.5 s per calibration dot (too short; fixed), 2.5 s to reach each test dot, then 1 s hold | off | 1.4 cm | 1.1 cm | 1.69 s |
+| `pointing_eval_precision_off.md` | each test dot waits until the ring is within 1.5 cm, then 1 s hold; repeated camera images skipped | off | **1.3 cm** | **0.8 cm** | 1.66 s |
+| `pointing_eval_precision_on.md` | same | 0.4 | 1.4 cm | 1.2 cm | 1.47 s |
+
+What was learned:
+- The first calibration recorded each dot while the head was still moving towards it (it gave 1.5 s per dot); the ring then ended up off by more than the screen. Recording only once the head is still fixed it.
+- Holding the head on a point wobbles by 1-2 degrees, and one degree moves the ring about 0.8 cm (this person turned about 15 degrees each way to reach the corners). Smoothing cannot remove that without lag: replaying the run with 12 smoothing settings changed the shake by at most 0.2 cm. It is real movement, not sensor noise.
+- "Fine control" (slow head movements move the ring only 40% of the way) made it worse: the raw head movement while holding grew from 0.9 to 1.4 cm, because a ring that reacts less makes you push further and overshoot. It stays available as `--precision` but is off.
+- About a third of the camera images were repeats (about 20 new images per second in this light); feeding them to the filter made the ring jerk, so they are skipped.
+- Bottom-row dots were the weakest (nodding down is the harder direction).
+
+Result: about 1.3 cm error and 0.8 cm shake on a 30 cm screen. Not enough for exact pixels, enough to pick the nearest button, which is how gaze mode clicks (next step: snap to the nearest clickable element, keep the highlight there until the nose clearly moves away, numbers when several are close).
