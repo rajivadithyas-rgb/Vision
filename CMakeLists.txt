@@ -22,6 +22,12 @@ add_executable(gesture_eval tools/gesture_eval.cpp)
 target_compile_definitions(gesture_eval PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models" RESULTS_DIR="${CMAKE_SOURCE_DIR}/results")
 target_link_libraries(gesture_eval PRIVATE gesture_lib)
 
+# ---- face_check: gaze mode step 1, can the webcam follow where the nose points (numbers only)
+add_executable(face_check tools/face_check.cpp)
+target_include_directories(face_check PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(face_check PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models" RESULTS_DIR="${CMAKE_SOURCE_DIR}/results")
+target_link_libraries(face_check PRIVATE ${OpenCV_LIBS} user32 gdi32)
+
 add_executable(gesture main.cpp)
 target_compile_definitions(gesture PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models")
 target_link_libraries(gesture PRIVATE gesture_lib)
