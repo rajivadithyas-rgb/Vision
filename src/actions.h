@@ -19,4 +19,9 @@ void typeText(const std::string& utf8);  // types the text into the focused wind
 void pressEnter();
 void backspace(int count);
 void beep(int freqHz, int ms);  // audible cue; plays even in dry-run (it is feedback, not an action)
+
+// Cursor mode is run by the camera loop; voice commands ask for it here (works in dry run too:
+// in dry run cursor mode shows what it would do but moves and clicks nothing).
+void requestCursorMode(bool on);
+int takeCursorRequest();  // 0 nothing asked, 1 on, 2 off (then cleared)
 }

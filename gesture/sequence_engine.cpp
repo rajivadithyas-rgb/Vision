@@ -85,6 +85,8 @@ SequenceEngine::SequenceEngine() {
         scrollMode_ = true;
         acc_ = 0.f;
     }};
+    // point then peace: cursor mode (the app turns it on; the finger then steers the mouse cursor)
+    table_["IP"] = Act{"Cursor mode", [this] { cursorRequest_ = true; }};
     last_ = Clock::now();
 }
 

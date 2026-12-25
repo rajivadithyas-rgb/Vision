@@ -149,6 +149,7 @@ Done: README rewritten, `vision` merged into `main` (both pushed), `v1-gestures`
 4. Faster wake word: a small keyword spotter before whisper (sherpa-onnx has a C++ API).
 5. Optional local LLM fallback for free phrasing (llama.cpp, 1-3B, 4-bit), limited to the known commands and the same gates.
 6. ~~Gaze mode~~: built as an experiment and stopped on 24 Dec 2026 (section 17).
+7. **Cursor mode: done** (section 18). Possible later: a speed boost for long moves, dragging.
 
 **Later (postponed by the user):**
 - **Demo video** (60-90 s): gestures scrolling, voice commands, search, open file, mic mute, the guard rejecting a video's voice.
@@ -237,3 +238,14 @@ Goal: point at the screen by turning the head (nose pointing, chosen over eye ga
 3. **Snapping** (`snap_check`, `gaze/ui_targets.h`, `gaze/snapper.h`). UI Automation lists buttons, links, tabs, menu items, list items and boxes in the window under the pointer, on its own thread (27-50 ms per listing). Nearest within 2.5 cm, sticky within 2 cm, every change must hold 0.3 s, snapping uses the pointer averaged over 0.15 s, a pick missing from one listing is kept 0.6 s and matched by place. Head runs: 231 pick changes a minute and 38 flicker-backs at first, 36 and 0 at the end. Not tested: Firefox pages, Settings, the number badges' usefulness.
 
 Lessons: the hard part was not detection but steadiness; every rule that acted instantly flickered under a ~1 cm wobble. Measuring each step (and keeping the raw angles so runs could be replayed with other settings) is what showed which fixes helped and which did not.
+
+## 18. Cursor mode (25 Dec 2026)
+
+The user's idea, after gaze mode was stopped: steer the mouse cursor with one finger. Built in four steps on `vision`; runs in `results/cursor_runs.md`.
+
+- **How it works.** Hold point still: once the shape has been held 0.3 s **and** the fingertip has stayed within 0.05 palm sizes for 0.2 s, that spot is the anchor. The offset of the fingertip from the anchor, in palm sizes (wrist to middle-finger base), sets the cursor's speed and direction: nothing inside 0.12 (dead zone), then rising with the square of the distance to 1 screen width per second at 0.8. Point lost for under 0.15 s keeps the anchor (a missed frame); longer, and steering ends. The fingertip is smoothed with the One Euro filter (now `gesture/one_euro.h`, shared with the gaze code).
+- **Moving the cursor.** `cursor/cursor_mover.h`: its own thread, about 200 updates a second with `SetCursorPos`, easing into speed changes over 50 ms, stopping at once when steering ends, and stopping by itself if the camera loop has not set a speed for 0.25 s. A real mouse movement takes over. A ring follows the cursor (grey waiting, blue steering).
+- **Clicking.** `cursor/click_gesture.h`: the OK sign held on every frame for 0.15 s = one left click (`SendInput`), then the hand must leave the sign for 0.25 s; never while the cursor moves. It was a pinch first; the user switched to the OK sign as easier to make (not measured yet with the OK sign).
+- **In the app.** On: point then peace (sequence `IP`, while armed), "Vision, cursor on" (also "cursor mode"), the CURSOR button. Off: "Vision, cursor off", the button. While on, `GesturePipeline::process(..., paused)` keeps tracking the hand but feeds the sequence engine "no hand", so no other gesture (including type mode and the mic toggle) can fire. Voice reaches the camera loop through `actions::requestCursorMode` (an atomic). Dry run: the ring shows, nothing moves or clicks. In voice-only mode the commands only print that the camera is needed.
+- **Decisions from the runs.** The first run's creep (54% of still frames) came from the anchor being set while the finger was still rising into place; the settle check fixed it. A faster curve (full speed at 0.6, curve 1.5) overshot and the user found the slower one more controllable, so the slower one stays. Typed checks in `stt_cli`: "cursor on" / "cursor off" match with margin 0.20 between them.
+- **Known limits.** Slow: about 7 s to steer onto a 1.5 cm target and 10 s per click, mostly travel at ~250 px/s because the finger stays near the anchor. A speed boost that builds while the finger stays out was discussed and set aside. No right click, double click or dragging yet. Not yet tried by the user inside `vision.exe`.

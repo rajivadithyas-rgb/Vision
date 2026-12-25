@@ -28,7 +28,7 @@ static const int CONN[][2] = {
 GesturePipeline::GesturePipeline(const std::string& modelDir)
     : tracker_(modelDir) {}
 
-void GesturePipeline::process(cv::Mat& frame, bool live, int speedSlider) {
+void GesturePipeline::process(cv::Mat& frame, bool live, int speedSlider, bool paused) {
     cv::flip(frame, frame, 1);
     tm_.reset(); tm_.start();
     std::vector<cv::Point2f> lm;
@@ -51,7 +51,11 @@ void GesturePipeline::process(cv::Mat& frame, bool live, int speedSlider) {
     }
 
     const float rate = std::max(1, speedSlider) / 5.0f;
-    engine_.update(hasHand, raw, rate, live);
+    found_ = hasHand;
+    raw_ = raw;
+    lm_ = hasHand ? lm : std::vector<cv::Point2f>();
+    if (paused) engine_.update(false, Sym::None, rate, live);  // gestures off: the engine sees no hand
+    else engine_.update(hasHand, raw, rate, live);
     tm_.stop();
     frameMs_ = tm_.getTimeMilli();
 
@@ -85,7 +89,10 @@ void GesturePipeline::process(cv::Mat& frame, bool live, int speedSlider) {
                       {10 + (int)(120 * std::min(1.f, engine.holdProgress())), 138}, col, -1);
     }
 
-    if (engine.scrollMode()) {
+    if (paused) {
+        cv::putText(frame, "CURSOR MODE: point to steer, OK sign to click", {10, H - 20},
+                    cv::FONT_HERSHEY_SIMPLEX, 0.6, {255, 155, 61}, 2);
+    } else if (engine.scrollMode()) {
         cv::putText(frame, "SCROLL MODE: point=up  pinch=down  open palm=exit", {10, H - 20},
                     cv::FONT_HERSHEY_SIMPLEX, 0.55, {0, 200, 255}, 2);
         if (engine.scrollDir() != 0)

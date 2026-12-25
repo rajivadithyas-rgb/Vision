@@ -116,3 +116,10 @@ void backspace(int count) {
     for (int i = 0; i < count; ++i) keyCombo({VK_BACK});
 }
 }  // namespace actions
+
+#include <atomic>
+namespace actions {
+static std::atomic<int> g_cursorRequest{0};
+void requestCursorMode(bool on) { g_cursorRequest = on ? 1 : 2; }
+int takeCursorRequest() { return g_cursorRequest.exchange(0); }
+}  // namespace actions

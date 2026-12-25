@@ -29,6 +29,8 @@ public:
     float holdProgress() const { return holdProg_; }
     int holdKind() const { return holdKind_; }  // 1 = arming, 2 = disarming
     bool typing() const { return typing_; }     // OK sign held as a first symbol: dictation on
+    // point then peace was made (cursor mode on): true once, then false until it is made again
+    bool takeCursorRequest() { const bool r = cursorRequest_; cursorRequest_ = false; return r; }
     const std::string& sequence() const { return buf_; }
     std::string message() const { return Clock::now() < msgUntil_ ? msg_ : std::string(); }
 
@@ -58,6 +60,7 @@ private:
     Sym stable_ = Sym::None, cand_ = Sym::None;
     bool latched_ = false, holdDone_ = false, holdValid_ = false;
     bool armed_ = false, scrollMode_ = false, live_ = false;
+    bool cursorRequest_ = false;
     bool typeValid_ = false, typing_ = false;  // OK sign began with no sequence half-entered
     int scrollDir_ = 0, holdKind_ = 0;
     float candProg_ = 0.f, holdProg_ = 0.f, acc_ = 0.f;

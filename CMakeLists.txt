@@ -90,4 +90,4 @@ target_link_libraries(vision_cli PRIVATE stt)
 # ---- Vision: gestures + voice in one program
 add_executable(vision app/vision.cpp)
 target_compile_definitions(vision PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models")
-target_link_libraries(vision PRIVATE stt gesture_lib)
+target_link_libraries(vision PRIVATE stt gesture_lib gdi32 winmm)  # gdi32 + winmm: cursor mode (ring, smooth timer)

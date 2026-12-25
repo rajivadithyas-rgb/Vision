@@ -108,6 +108,12 @@ void registerDefaultCommands(CommandRouter& r) {
                         "turn off mic", "turn off microphone", "mic off", "microphone off"},
            [] { actions::muteMic(); }, false});
 
+    // cursor mode: the finger steers the mouse cursor, the OK sign clicks (needs the camera)
+    r.add({"Cursor mode on", {"cursor on", "cursor mode on", "cursor mode", "start cursor mode", "turn on cursor mode"},
+           [] { actions::requestCursorMode(true); }, false});
+    r.add({"Cursor mode off", {"cursor off", "cursor mode off", "stop cursor mode", "turn off cursor mode", "exit cursor mode"},
+           [] { actions::requestCursorMode(false); }, false});
+
     // risky: asks y/n first
     r.add({"Lock computer", {"lock computer", "log computer", "lock screen", "lock my computer"},
            [] { actions::lockScreen(); }, true});

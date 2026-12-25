@@ -7,19 +7,27 @@
 // always go to the window you were using (your browser, editor, ...). Its buttons:
 //   LIVE / DRY RUN   switch between really pressing keys and only showing what would happen
 //   MIC              mute / unmute the microphone for every app (same as Ctrl+Alt+M)
+//   CURSOR           cursor mode on / off (gestures and both modes)
 //   STOP             quit Vision (same as Ctrl+Alt+Q from anywhere)
+//
+// Cursor mode: the finger steers the mouse cursor and the OK sign clicks. Turn it on with point then
+// peace (while armed), "Vision, cursor on" or the CURSOR button; off with "Vision, cursor off" or the
+// button. While it is on, the other gestures are paused.
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <opencv2/opencv.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <iomanip>
 #include <iostream>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "actions.h"
+#include "cursor/cursor_mode.h"
 #include "gesture/gesture_pipeline.h"
 #include "system_audio.h"
 #include "voice_worker.h"
@@ -170,17 +178,21 @@ int main(int argc, char** argv) {
     std::vector<double> idleMs, busyMs;  // camera-loop time with and without whisper running
     try {
         std::unique_ptr<GesturePipeline> pipeline;
+        std::unique_ptr<CursorMode> cursor;  // needs the camera
         cv::VideoCapture cap;
         if (useGestures) {
             pipeline = std::make_unique<GesturePipeline>(dir);
             if (!cap.open(0)) { std::cerr << "no camera\n"; if (voice) voice->stop(); return 1; }
+            cursor = std::make_unique<CursorMode>(GetSystemMetrics(SM_CXSCREEN), (int)(30 * GetDpiForSystem() / 96));
         }
+        const auto t0 = std::chrono::steady_clock::now();
+        auto seconds = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
 
         cv::namedWindow(kPanel, cv::WINDOW_AUTOSIZE);
         Clicks clicks;
         cv::setMouseCallback(kPanel, onMouse, &clicks);
 
-        enum { kLive = 1, kMic = 2, kStop = 3 };
+        enum { kLive = 1, kMic = 2, kStop = 3, kCursor = 4 };
         bool live = cfg.live, micMuted = false, hotkeyWasDown = false, docked = false, typing = false;
         unsigned frameNo = 0;  // for slowing the hand models while dictation is transcribed
         int frameCount = 0;
@@ -204,6 +216,13 @@ int main(int argc, char** argv) {
             }
             if (clicked == kMic) sysaudio::toggleMicMuted(micMuted);
 
+            // ---- cursor mode on / off: the button or a voice command
+            if (clicked == kCursor && cursor) cursor->setOn(!cursor->on());
+            if (const int req = actions::takeCursorRequest()) {
+                if (cursor) cursor->setOn(req == 1);
+                else std::cout << "Cursor mode needs the camera: start Vision in Gestures or Both mode.\n";
+            }
+
             // ---- camera
             cv::Mat panel;
             if (useGestures) {
@@ -213,9 +232,13 @@ int main(int argc, char** argv) {
                 // whisper gets more of the CPU, and the OK-sign hold changes slowly anyway.
                 const bool skip = voice && voice->busyTyping() && (++frameNo % 3 != 0);
                 if (!skip || small.empty()) {
-                    pipeline->process(frame, live, 50);
+                    pipeline->process(frame, live, 50, cursor->on());  // cursor mode pauses the other gestures
+                    if (pipeline->takeCursorRequest()) cursor->setOn(true);  // point then peace
                     typing = voice && pipeline->engine().typing();
                     (busy ? busyMs : idleMs).push_back(pipeline->frameMs());
+                    const CursorMode::Frame cf =
+                        cursor->update(seconds(), pipeline->handFound(), pipeline->rawSym(), pipeline->landmarks(), live);
+                    cursor->draw(frame, cf);
                     cv::resize(frame, small, {kPanelW, frame.rows * kPanelW / frame.cols}, 0, 0, cv::INTER_AREA);
                 }
                 if (voice) voice->setTypeHold(typing);
@@ -223,6 +246,10 @@ int main(int argc, char** argv) {
                 if (typing) {  // make it impossible to miss that your words are being typed
                     cv::rectangle(panel, {0, 0, panel.cols, 34}, cv::Scalar(0, 0, 200), cv::FILLED);
                     cv::putText(panel, std::string("TYPING: speak now") + (live ? "" : "  [dry run]"), {10, 24},
+                                cv::FONT_HERSHEY_SIMPLEX, 0.65, {255, 255, 255}, 2, cv::LINE_AA);
+                } else if (cursor->on()) {
+                    cv::rectangle(panel, {0, 0, panel.cols, 34}, cv::Scalar(200, 120, 30), cv::FILLED);
+                    cv::putText(panel, std::string("CURSOR MODE") + (live ? "" : "  [dry run]"), {10, 24},
                                 cv::FONT_HERSHEY_SIMPLEX, 0.65, {255, 255, 255}, 2, cv::LINE_AA);
                 }
             } else {
@@ -248,11 +275,19 @@ int main(int argc, char** argv) {
             }
 
             // ---- buttons row
-            const int by = top + voiceH + 6, bw = (kPanelW - 8 * 4) / 3, bh = buttonsH - 12;
-            clicks.buttons = {{{8, by, bw, bh}, kLive}, {{16 + bw, by, bw, bh}, kMic}, {{24 + 2 * bw, by, bw, bh}, kStop}};
-            drawButton(canvas, clicks.buttons[0].r, live ? "LIVE" : "DRY RUN", live ? cv::Scalar(40, 140, 40) : cv::Scalar(30, 130, 160));
-            drawButton(canvas, clicks.buttons[1].r, micMuted ? "MIC MUTED" : "MIC ON", micMuted ? cv::Scalar(30, 30, 180) : cv::Scalar(90, 90, 90));
-            drawButton(canvas, clicks.buttons[2].r, "STOP", {40, 40, 200});
+            // LIVE, MIC, (CURSOR,) STOP
+            const int nb = cursor ? 4 : 3;
+            const int by = top + voiceH + 6, bw = (kPanelW - 8 * (nb + 1)) / nb, bh = buttonsH - 12;
+            const double ts = cursor ? 0.45 : 0.5;
+            auto at = [&](int i) { return cv::Rect(8 + i * (bw + 8), by, bw, bh); };
+            clicks.buttons = {{at(0), kLive}, {at(1), kMic}};
+            if (cursor) clicks.buttons.push_back({at(2), kCursor});
+            clicks.buttons.push_back({at(nb - 1), kStop});
+            drawButton(canvas, at(0), live ? "LIVE" : "DRY RUN", live ? cv::Scalar(40, 140, 40) : cv::Scalar(30, 130, 160), ts);
+            drawButton(canvas, at(1), micMuted ? "MIC MUTED" : "MIC ON", micMuted ? cv::Scalar(30, 30, 180) : cv::Scalar(90, 90, 90), ts);
+            if (cursor)
+                drawButton(canvas, at(2), cursor->on() ? "CURSOR ON" : "CURSOR", cursor->on() ? cv::Scalar(200, 120, 30) : cv::Scalar(90, 90, 90), ts);
+            drawButton(canvas, at(nb - 1), "STOP", {40, 40, 200}, ts);
 
             cv::imshow(kPanel, canvas);
             const int key = cv::waitKey(useGestures ? 1 : 30) & 0xFF;  // the panel rarely has focus; keys are a bonus
@@ -270,6 +305,8 @@ int main(int argc, char** argv) {
             ++frameCount;
             if (frameCount > 10 && cv::getWindowProperty(kPanel, cv::WND_PROP_VISIBLE) < 1) break;  // closed with X
         }
+        if (cursor && cursor->clicks()) std::cout << "\nCursor mode: " << cursor->clicks() << " clicks";
+        if (cursor) cursor->setOn(false);
     } catch (const cv::Exception& e) {
         std::cerr << "OpenCV error: " << e.what() << "\n"
                   << "Check that both .onnx files are in: " << dir << "\n";
