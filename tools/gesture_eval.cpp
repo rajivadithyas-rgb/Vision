@@ -1,6 +1,9 @@
 // gesture_eval: measures how well each hand shape is recognised, and which shapes get confused.
 //
-//   gesture_eval [--frames N] [--shapes FC] [--camera I] [--out results/gesture_eval]
+//   gesture_eval [--frames N] [--shapes FC] [--every-frame] [--camera I] [--out results/gesture_eval]
+//
+// --every-frame runs the palm detector on every frame, as the app did before hand tracking, to
+// compare the two.
 //
 // It asks for each of the six shapes in three ways (straight on, tilted, farther away). For each
 // round: make the shape, press SPACE, keep holding it while it records N frames (default 50).
@@ -56,7 +59,10 @@ struct Frame {
     // thumb tip-index tip, index tip-wrist ("reach"), index tip-index base, thumb tip-index middle
     // joint, thumb tip-middle finger middle joint. These are what tell a fist from a pinch.
     float pinch = -1, reach = -1, indexExt = -1, thumbIdxPip = -1, thumbMidPip = -1;
+    bool detector = true;  // the palm detector ran on this frame (false: the hand was tracked)
 };
+
+bool gEveryFrame = false;  // --every-frame
 
 int column(bool hasHand, Sym s) {
     if (!hasHand) return kNoHand;
@@ -92,12 +98,14 @@ static std::string save(const std::vector<Frame>& frames, int framesPerRound, co
     std::filesystem::create_directories(std::filesystem::path(out).parent_path(), ec);
     // ---- confusion matrix: rows = shape made, columns = what the recogniser saw
     int m[kShapes][kCols] = {}, mc[3][kShapes][kCols] = {};
-    std::vector<double> palmMs, lmMs;
+    std::vector<double> palmMs, lmMs, totalMs;
+    int detFrames = 0;
     for (const Frame& f : frames) {
         ++m[f.shape][f.seen];
         ++mc[f.cond][f.shape][f.seen];
-        palmMs.push_back(f.palmMs);
+        if (f.detector) { palmMs.push_back(f.palmMs); ++detFrames; }
         if (f.landmarkMs > 0) lmMs.push_back(f.landmarkMs);
+        totalMs.push_back(f.palmMs + f.landmarkMs);
     }
 
     std::time_t now = std::time(nullptr);
@@ -135,22 +143,24 @@ static std::string save(const std::vector<Frame>& frames, int framesPerRound, co
         for (int s = 0; s < kShapes; ++s) for (int k = 0; k < kCols; ++k) any += mc[c][s][k];
         if (any) md += std::string("\n## ") + kConditions[c].name + " (" + kConditions[c].hint + ")\n\n" + table(mc[c]);
     }
-    char timing[256];
+    char timing[512];
     std::snprintf(timing, sizeof timing,
-                  "\n## Time per frame (median)\n\n- palm detector: %.1f ms (runs on every frame)\n- hand landmarks: %.1f ms "
-                  "(frames with a hand)\n",
-                  median(palmMs), median(lmMs));
+                  "\n## Time per frame (median)\n\n- mode: %s\n- palm detector: %.1f ms when it runs; it ran on %s "
+                  "of frames\n- hand landmarks: %.1f ms (frames where it ran)\n- both models together: %.1f ms per frame\n",
+                  gEveryFrame ? "palm detector on every frame (`--every-frame`)"
+                              : "hand tracking (palm detector only when the hand is lost)",
+                  median(palmMs), pct(detFrames, (int)frames.size()).c_str(), median(lmMs), median(totalMs));
     md += timing;
 
     std::ofstream mdFile(out + ".md");
     if (!mdFile) std::cerr << "Could not write " << out << ".md (run from the project folder, or pass --out)\n";
     mdFile << md;
     std::ofstream csv(out + "_frames.csv");
-    csv << "round,shape,condition,seen,palm_ms,landmark_ms,pinch,reach,index_ext,thumb_index_pip,thumb_middle_pip\n";
+    csv << "round,shape,condition,seen,palm_ms,landmark_ms,pinch,reach,index_ext,thumb_index_pip,thumb_middle_pip,detector_ran\n";
     for (const Frame& f : frames)
         csv << f.round + 1 << ',' << kShort[f.shape] << ',' << kConditions[f.cond].name << ',' << kShort[f.seen] << ','
             << f.palmMs << ',' << f.landmarkMs << ',' << f.pinch << ',' << f.reach << ',' << f.indexExt << ','
-            << f.thumbIdxPip << ',' << f.thumbMidPip << '\n';
+            << f.thumbIdxPip << ',' << f.thumbMidPip << ',' << (f.detector ? 1 : 0) << '\n';
 
     return md;
 }
@@ -168,7 +178,8 @@ int main(int argc, char** argv) {
         else if (a == "--out" && i + 1 < argc) out = argv[++i];
         else if (a == "--selftest") selftest = true;
         else if (a == "--shapes" && i + 1 < argc) only = argv[++i];  // e.g. FC: only fist and pinch rounds
-        else { std::cerr << "usage: gesture_eval [--frames N] [--shapes FC] [--camera I] [--out results/gesture_eval]\n"; return 1; }
+        else if (a == "--every-frame") gEveryFrame = true;
+        else { std::cerr << "usage: gesture_eval [--frames N] [--shapes FC] [--every-frame] [--camera I] [--out results/gesture_eval]\n"; return 1; }
     }
 
     if (selftest) {
@@ -186,8 +197,7 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    PalmDetector palmDet(std::string(MODEL_DIR) + "/palm_detection_mediapipe_2023feb.onnx");
-    HandPose handPose(std::string(MODEL_DIR) + "/handpose_estimation_mediapipe_2023feb.onnx");
+    HandTracker tracker(MODEL_DIR, gEveryFrame);  // the same tracker as the app
     cv::VideoCapture cap(camIndex);
     if (!cap.isOpened()) { std::cerr << "Could not open camera " << camIndex << "\n"; return 1; }
 
@@ -212,19 +222,12 @@ int main(int argc, char** argv) {
         if (!cap.read(frame)) { std::cerr << "camera stopped\n"; break; }
         cv::flip(frame, frame, 1);  // like the real app
 
-        // the same two models and classifier as the app, timed separately
-        cv::TickMeter t1, t2;
-        t1.start();
-        const std::vector<Palm> palms = palmDet.detect(frame, 1);
-        t1.stop();
-        bool hasHand = false;
+        // the same tracker and classifier as the app; it times its two models separately
+        std::vector<cv::Point2f> lm;
+        const bool hasHand = tracker.track(frame, lm);
         std::array<float, 5> meas = {-1, -1, -1, -1, -1};
         Sym raw = Sym::None;
-        t2.start();
-        for (const auto& palm : palms) {
-            std::vector<cv::Point2f> lm;
-            if (!handPose.infer(frame, palm, lm)) continue;
-            hasHand = true;
+        if (hasHand) {
             float pinchR = 0.f, reach = 0.f;
             raw = classify(fingersUp(lm), lm, pinchR, reach);
             const float palmSize = (float)cv::norm(lm[0] - lm[9]);
@@ -233,17 +236,15 @@ int main(int argc, char** argv) {
                 meas = {d(4, 8), d(8, 0), d(8, 5), d(4, 6), d(4, 10)};
             }
             for (auto& p : lm) cv::circle(frame, p, 3, {0, 0, 255}, -1);
-            break;
         }
-        t2.stop();
         const int seen = column(hasHand, raw);
 
         const Round& rd = rounds[r];
         const std::string what = std::string("Round ") + std::to_string(r + 1) + "/" + std::to_string(rounds.size()) +
                                  ":  " + kColName[rd.shape] + "  (" + kConditions[rd.cond].name + ")";
         if (recording) {
-            frames.push_back({(int)r, rd.shape, rd.cond, seen, t1.getTimeMilli(), hasHand ? t2.getTimeMilli() : 0.0,
-                              meas[0], meas[1], meas[2], meas[3], meas[4]});
+            frames.push_back({(int)r, rd.shape, rd.cond, seen, tracker.detectorMs(), tracker.landmarkMs(),
+                              meas[0], meas[1], meas[2], meas[3], meas[4], tracker.detectorRan()});
             ++recorded;
             banner(frame, what + "  recording " + std::to_string(recorded) + "/" + std::to_string(framesPerRound),
                    std::string("keep holding it.  seeing: ") + kColName[seen],

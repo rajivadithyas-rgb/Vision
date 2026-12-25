@@ -10,11 +10,11 @@ It started with scrolling. I was tired of reaching for the arrow keys, so I buil
 
 ## What it does
 
-**Gestures.** A webcam tracks one hand (MediaPipe palm detection and hand landmarks, run with OpenCV DNN) and recognises six hand shapes. Short sequences of shapes trigger actions: media keys, tabs, screenshot, scrolling, mic mute.
+**Gestures.** A webcam tracks one hand (MediaPipe palm detection and hand landmarks, run with OpenCV DNN) and recognises six hand shapes. Short sequences of shapes trigger actions: media keys, tabs, screenshot, scrolling, mic mute. In **cursor mode** one finger steers the mouse cursor and the OK sign clicks.
 
 **Voice.** The microphone feeds [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`base.en`, CPU only). Commands start with the wake word **"Vision"**. A command only runs when the match is clear; ordinary speech, and sound from videos or music, does nothing.
 
-**Control panel.** A small always-on-top panel in the bottom-right corner shows the camera, what Vision heard and what it did, with three buttons: **LIVE / DRY RUN**, **MIC**, **STOP**. It never takes the keyboard focus, so key presses from gestures and voice always reach the window you are using.
+**Control panel.** A small always-on-top panel in the bottom-right corner shows the camera, what Vision heard and what it did, with the buttons **LIVE / DRY RUN**, **MIC**, **CURSOR** (when the camera is on) and **STOP**. It never takes the keyboard focus, so key presses from gestures and voice always reach the window you are using.
 
 ## Running it
 
@@ -42,6 +42,7 @@ Say "Vision" and the command in one go, or say "Vision", wait for the beep, then
 | Web search (Firefox) | search for black holes, google relativity, look up C++ vectors, search YouTube for lofi music, search GitHub for whisper cpp |
 | Files | open file report, run file setup: looks in Desktop, Documents and Downloads. Programs and scripts ask for a spoken "yes" first. |
 | Microphone | mute mic (unmute with Ctrl+Alt+M, the MIC button, or the open palm -> fist gesture) |
+| Cursor mode | cursor on, cursor off (needs the camera: Gestures or Both mode) |
 | Vision itself | pause listening, resume listening |
 | Asks first | lock computer (runs only after you say "yes") |
 
@@ -61,9 +62,20 @@ Six shapes: **O** open palm, **F** fist, **P** peace sign, **I** pointing, **C**
 | P then K | Volume down | C then K | Refresh |
 | O then K | Show desktop | O then I | Screenshot |
 | O then C | Esc | O then F | Mic mute on / off |
-| O then P | Scroll mode | | |
+| O then P | Scroll mode | I then P | Cursor mode |
 
 **Scroll mode:** point to scroll up, pinch to scroll down, open palm to leave.
+
+## Cursor mode: the finger as a mouse
+
+Turn it on with **point then peace** (while armed), **"Vision, cursor on"** or the **CURSOR** button; turn it off with **"Vision, cursor off"** or the button. A blue **CURSOR MODE** bar shows on the panel, and the other gestures are paused while it is on.
+
+- **Steer:** make the point shape and hold it still for a moment. Where your fingertip is then becomes the anchor (a grey ring follows the cursor; it turns blue). Move your finger away from that spot and the cursor moves that way, faster the further you go, like a joystick. Small wobbles near the anchor do nothing.
+- **Stop:** let go of the point shape (or move back to the anchor). The cursor stops at once.
+- **Click:** with the cursor stopped, make the **OK sign**: one left click. Open your hand before the next click. It never clicks while the cursor is moving. (Inside cursor mode the OK sign clicks; it starts type mode only outside it.)
+- In dry run the ring shows what would happen, but the cursor does not move and nothing is clicked.
+
+Distances are measured in palm sizes, so it works the same near the camera and further away. The cursor moves on its own thread about 200 times a second, smoothly between camera frames. Measured with `cursor_check` (see Results).
 
 ## Type mode: gestures and voice together
 
@@ -102,13 +114,16 @@ microphone -> speech detector -> whisper.cpp -> wake word -> guards -> command r
 - **How much to trust these numbers.** The test set is small: 31 of 34 is consistent with a true rate anywhere from about 77% to 97%, and zero wrong commands in 34 trials only shows the rate is probably below 10%. One speaker; runs 2 and 3 were done in one session. A larger evaluation (more speakers, background audio, `--fast` vs normal) is planned.
 - **Speed.** Whisper takes about 1.3 s per command on its own, and 2-4 s while the hand models share the CPU. With `--fast` it takes about 0.2-0.5 s, but repetition loops become more common (they are caught by the loop guard).
 - **Gestures.** Measured with `gesture_eval` (six shapes, straight / tilted / far): 88% of frames correct at first, with fists far away often read as a pinch. A new pinch rule chosen from measured hand distances raised it to **98.8%**, and fist-read-as-pinch from 36 of 150 frames to 0 (see `results/gesture_runs.md`).
+- **Hand tracking.** The slow palm detector now runs only when the hand is lost; in between, the hand is followed from the last frame's landmarks. Model time per frame went from about 88 ms to **16 ms**, with the detector running on 8% of frames. In that run (bright light and a mirror behind the hand) accuracy was 89%, lower than the 98.8% run, mostly a tilted fist drifting to "open palm" and rounds at about 120 cm (see `results/gesture_runs.md`).
+- **Cursor mode.** Measured with `cursor_check` on 1.5 cm dots: the first version crept when the finger was meant to be still (54% of frames), because the anchor was set while the finger was still rising into place; waiting until the fingertip settles fixed it (0%). Clicking (then with a pinch) hit **9 of 9** dots, 0.3 cm from the centre, with **0 accidental clicks** in 20 s of steering, but took about 10 s per click, mostly slow travel; a faster speed setting overshot and was rejected. The OK sign replaced the pinch afterwards. See `results/cursor_runs.md`.
+- **Gaze mode (experiment, stopped).** Pointing at the screen by turning the head, then snapping to the nearest button, was built and measured in three steps but not added to the app. The face was found in 100% of frames; head angles come from MediaPipe's 468-point face model, because the simpler YuNet points barely followed nodding. Pointing error was about **1.3 cm** with 0.8 cm wobble on a 30 cm screen; smoothing could not remove the wobble, since it is real head movement. Snapping to UI Automation elements needed several rounds of rules before the highlight stopped flickering (231 changes a minute down to 36, flicker-backs 38 to 0). It worked, but did not feel reliable enough to use every day, so it was stopped before clicking was added. Details and every run: `results/head_pointing_runs.md`.
 - **Known limits.** Single short words ("mute", "yes") are the least reliable. Only listed phrasings work: "gonna play some music" is rejected. The speaker guard measures what the PC plays, not what the microphone hears, so with headphones it is stricter than it needs to be.
 
 ## Build
 
 **Requirements:** Windows 10/11, Visual Studio Build Tools (MSVC), CMake 3.16 or newer (the copy included with the Build Tools works), Git, and [vcpkg](https://github.com/microsoft/vcpkg) with OpenCV (`vcpkg install opencv:x64-windows`).
 
-**First time:** run `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1`. It downloads `miniaudio.h`, the whisper model and the two hand models if they are missing.
+**First time:** run `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1`. It downloads `miniaudio.h`, the whisper model and the two hand models if they are missing (and the two face models, used only by the gaze experiment).
 
 **Files you need in place**
 - `models/palm_detection_mediapipe_2023feb.onnx` and `models/handpose_estimation_mediapipe_2023feb.onnx` (about 4 MB each, not stored in git; `setup.ps1` downloads them): MediaPipe palm detection and hand landmarks from the [OpenCV Zoo](https://github.com/opencv/opencv_zoo), under the Apache 2.0 licence.
@@ -134,6 +149,8 @@ Always use the **Release** configuration; Debug is many times slower. Close a ru
 | `stt_cli` | Speak or type a sentence and see exactly how it is decided (dry run) |
 | `accuracy_test` | Measures accuracy, wrong commands and false triggers; writes a CSV; never runs commands |
 | `gesture_eval` | Measures hand-shape recognition: asks for each shape straight on, tilted and far away, and writes a confusion matrix to `results/gesture_eval.md`; never presses keys |
+| `cursor_check` | Measures cursor mode: steering onto dots, and with `--click` clicking (caught by an invisible test window, so nothing else is clicked) |
+| `face_check`, `pointing_eval`, `snap_check` | The gaze-mode experiment: is the face found, how well head pointing hits dots on screen, and what it would snap to. They never click or move the mouse, and save only numbers |
 
 `vision` writes `vision_log.csv`: every utterance, what was heard, the decision, timings, and whether the PC was playing sound. It contains what you said, so it is not committed.
 
@@ -160,9 +177,12 @@ src/
   file_finder.*            finds a file by its spoken name
   tts.*                    spoken replies (Windows voice, SAPI)
   dictation.*              type mode: what to type, "new line", "delete that", phantom-text filter
-tools/                     vision_cli, stt_cli, accuracy_test, gesture_eval
-scripts/setup.ps1          downloads miniaudio.h, the whisper model and the hand models
-results/                   accuracy runs
+cursor/                    cursor mode: steering, smooth cursor mover, OK-sign click
+gaze/                      gaze-mode experiment (not used by the app): face points, head angles,
+                           calibration and smoothing, on-screen markers, UI Automation snapping
+tools/                     vision_cli, stt_cli, accuracy_test, gesture_eval, cursor_check, and the gaze tools
+scripts/setup.ps1          downloads miniaudio.h, the whisper model, and the hand and face models
+results/                   measured runs (voice, gestures, gaze experiment)
 docs/PROJECT_NOTES.md      design notes, decisions and next steps
 models/                    all models downloaded by setup.ps1 (not in git)
 ```
@@ -174,7 +194,7 @@ models/                    all models downloaded by setup.ps1 (not in git)
 3. A larger evaluation: more speakers, background audio, `--fast` vs normal, latency.
 4. One shared key-sending layer for gestures and voice.
 5. Spoken replies, and a faster dedicated wake-word detector.
-6. **Gaze mode:** gaze picks a rough screen region, the cursor snaps to the nearest clickable element (UI Automation), and a pinch or a spoken "click" does the click.
+6. ~~Gaze mode~~: tried as an experiment and stopped (see Results).
 
 The original gesture-only version is tagged [`v1-gestures`](../../tree/v1-gestures).
 
