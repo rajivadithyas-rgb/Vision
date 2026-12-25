@@ -42,6 +42,11 @@ target_compile_definitions(snap_check PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/mod
     RESULTS_DIR="${CMAKE_SOURCE_DIR}/results" CALIB_FILE="${CMAKE_SOURCE_DIR}/gaze_calibration.txt")
 target_link_libraries(snap_check PRIVATE ${OpenCV_LIBS} user32 gdi32 ole32 oleaut32 uiautomationcore)
 
+# ---- cursor_check: cursor mode step 1, steer the real cursor with the finger and measure it (never clicks)
+add_executable(cursor_check tools/cursor_check.cpp)
+target_compile_definitions(cursor_check PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models" RESULTS_DIR="${CMAKE_SOURCE_DIR}/results")
+target_link_libraries(cursor_check PRIVATE gesture_lib gdi32 winmm)
+
 add_executable(gesture main.cpp)
 target_compile_definitions(gesture PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models")
 target_link_libraries(gesture PRIVATE gesture_lib)
