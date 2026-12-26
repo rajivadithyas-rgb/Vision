@@ -26,6 +26,9 @@ public:
                const std::string& formatJson, int maxTokens = 200, int timeoutMs = 60000,
                const std::string& keepAlive = "30m") const;
 
+    // Asks Ollama to free the model's memory now (keep_alive 0). False if Ollama could not be reached.
+    bool unload(const std::string& model, int timeoutMs = 5000) const;
+
     // Memory the model uses while loaded (from /api/ps), in MB; -1 if it is not loaded.
     double loadedMB(const std::string& model) const;
 

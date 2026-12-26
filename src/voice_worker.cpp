@@ -44,14 +44,39 @@ bool VoiceWorker::start(std::string& error) {
         st_.phase = "calibrating: stay quiet for 2 s";
     }
     meterTh_ = std::thread([this] { meterLoop(); });
+    if (cfg_.llm) {
+        llmLoading_ = true;
+        llmTh_ = std::thread([this] { llmStart(); llmLoading_ = false; });
+    }
     th_ = std::thread([this] { run(); });
     return true;
+}
+
+// Voice works the whole time: until the model is ready, unmatched sentences are rejected as before.
+void VoiceWorker::llmStart() {
+    auto set = [&](const std::string& s) { std::lock_guard<std::mutex> lk(mu_); st_.llm = s; };
+    set("starting");
+    OllamaClient client;
+    if (client.version().empty()) { set("off (Ollama is not running)"); return; }
+    auto planner = std::make_unique<LlmPlanner>(router_, cfg_.llmModel, client);
+    planner->keepAlive = "-1m";  // stays loaded while Vision runs; stop() frees it
+    set("loading " + cfg_.llmModel + "...");
+    const Plan warm = planner->plan("hello");  // loads the model (about 20 s the first time)
+    if (!warm.reply.ok) { set("off (" + warm.reply.error + ")"); return; }
+    llm_ = std::move(planner);
+    llmReady_ = true;
+    set("ready: " + cfg_.llmModel);
 }
 
 void VoiceWorker::stop() {
     quit_ = true;
     if (th_.joinable()) th_.join();
     if (meterTh_.joinable()) meterTh_.join();
+    if (llmTh_.joinable()) llmTh_.join();  // waits if the model is still loading
+    if (llmReady_) {
+        llm_->client().unload(cfg_.llmModel);  // give the memory back
+        llmReady_ = false;
+    }
     mic_.stop();
 }
 
@@ -166,6 +191,17 @@ void VoiceWorker::run() {
         { std::lock_guard<std::mutex> lk(mu_); ++st_.wakes; }
         cue(880, 70);
     };
+    auto askLlm = [&](const std::string& heard) {
+        std::string context;
+        int vol = 0;
+        bool muted = false;
+        if (sysaudio::speakerVolume(vol, muted))
+            context = "Current volume: " + std::to_string(vol) + "%" + (muted ? " (muted)" : "") + ".";
+        Plan p = llm_->plan(heard, context);
+        if (p.ok) llm_->prepare(p);  // looks up files and searches; may turn p.ok off
+        return p;
+    };
+    session.onThinking = [&] { std::lock_guard<std::mutex> lk(mu_); st_.phase = "thinking (local LLM)..."; };
     int result = 0;  // this utterance: 0 nothing, 1 ran, -1 rejected or cancelled
     session.onResult = [&](bool ok) {
         if (ok) { std::lock_guard<std::mutex> lk(mu_); ++st_.ran; }
@@ -278,6 +314,8 @@ void VoiceWorker::run() {
             { std::lock_guard<std::mutex> lk(mu_); st_.heard = res.text; }
             session.dryRun = !live_;
             session.strict = speaker;
+            if (llmReady_) session.askLlm = askLlm;  // from the first utterance after the model is loaded
+            session.llmLoading = llmLoading_;
             session.handle(res.text, res.confidence, res.noSpeechProb, speechEndMs);
             feedback();
             logRow(decidedMs, res, session.lastHadWake, session.lastOutcome, speaker);

@@ -4,12 +4,14 @@
 #include <atomic>
 #include <chrono>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
 
 #include "audio_capture.h"
 #include "command_router.h"
+#include "llm_planner.h"
 #include "stt.h"
 
 struct VoiceStatus {
@@ -20,6 +22,7 @@ struct VoiceStatus {
     int typed = 0;                   // pieces typed in type mode (text, new line, delete)
     double lastResponseMs = 0.0;     // end of speech -> decision, about
     float threshold = 0.f;           // speech detector threshold in use
+    std::string llm = "off";         // the local LLM fallback: "off", "starting", "ready", or why not
 };
 
 class VoiceWorker {
@@ -34,6 +37,8 @@ public:
         std::string logPath = "vision_log.csv";  // empty: no log
         bool quiet = false;          // true: beeps only, no spoken replies
         float speakerPeak = 0.02f;   // PC output louder than this while you speak = "audio playing" -> strict mode
+        bool llm = true;             // local LLM fallback for sentences no phrase matches, if Ollama is running
+        std::string llmModel = LlmPlanner::kDefaultModel;
     };
 
     explicit VoiceWorker(const Config& cfg) : cfg_(cfg), live_(cfg.live) {}
@@ -56,6 +61,7 @@ public:
 private:
     void run();
     void meterLoop();                               // samples the speaker level every 20 ms
+    void llmStart();                                // finds Ollama and loads the model (own thread)
     long long nowMs() const;                        // ms since start
     bool speakerActive(long long fromMs, long long toMs) const;  // was the PC playing sound then?
     bool typeHeld(long long fromMs, long long toMs) const;       // was the OK sign held then?
@@ -64,7 +70,9 @@ private:
     SpeechToText stt_;
     CommandRouter router_;
     AudioCapture mic_;
-    std::thread th_, meterTh_;
+    std::thread th_, meterTh_, llmTh_;
+    std::unique_ptr<LlmPlanner> llm_;                // set by llmStart, used by run() once llmReady_
+    std::atomic<bool> llmReady_{false}, llmLoading_{false};
     std::chrono::steady_clock::time_point t0_ = std::chrono::steady_clock::now();
     mutable std::mutex meterMu_;
     std::deque<std::pair<long long, float>> peaks_;  // (ms, output peak), last ~15 s

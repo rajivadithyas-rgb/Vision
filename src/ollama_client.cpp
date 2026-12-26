@@ -105,6 +105,13 @@ OllamaClient::Reply OllamaClient::chat(const std::string& model, const std::stri
     return rep;
 }
 
+bool OllamaClient::unload(const std::string& model, int timeoutMs) const {
+    std::string out, err;
+    int status = 0;
+    return request("/api/generate", "{\"model\":" + json::quote(model) + ",\"keep_alive\":0}", timeoutMs, out, status, err) &&
+           status == 200;
+}
+
 double OllamaClient::loadedMB(const std::string& model) const {
     std::string out, err;
     int status = 0;

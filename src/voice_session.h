@@ -7,6 +7,7 @@
 #include <string>
 
 #include "command_router.h"
+#include "llm_planner.h"
 
 class VoiceSession {
 public:
@@ -31,6 +32,14 @@ public:
     float strictScore = 0.97f;
     int repeatGuardMs = 1500;
 
+    // Local LLM fallback (empty = off). Called only when the words were heard clearly but no phrase
+    // matches (or two match equally), and never in strict mode: a video's voice must not get a second
+    // chance. It returns a prepared Plan (LlmPlanner::plan + prepare); a step that needs a "yes"
+    // still asks for one. onThinking is called just before, because the answer takes a second or two.
+    std::function<Plan(const std::string& heard)> askLlm;
+    std::function<void()> onThinking;
+    bool llmLoading = false;  // the model is still loading: say so instead of "Didn't catch that."
+
     // Call once per transcribed utterance. nowMs is any steady clock in milliseconds.
     void handle(const std::string& text, float confidence, float noSpeechProb, long long nowMs);
     State state() const { return state_; }
@@ -50,8 +59,9 @@ private:
     void reply(const std::string& s) { lastReply = s; }
     void runCommand(const std::string& text, float conf, float noSpeech, long long nowMs);
     void say(const std::string& s) { if (log) log(s); }
-    bool isRepeat(const MatchResult& r, long long nowMs) const;
-    void ran(const MatchResult& r, long long nowMs) { lastRanLabel_ = r.label(); lastRanMs_ = nowMs; }
+    bool tryLlm(const std::string& text, const MatchResult& r, long long nowMs);  // true if it handled the utterance
+    bool isRepeat(const std::string& label, long long nowMs) const;
+    void ran(const std::string& label, long long nowMs) { lastRanLabel_ = label; lastRanMs_ = nowMs; }
 
     CommandRouter& router_;
     State state_ = State::Idle;
@@ -61,6 +71,8 @@ private:
     std::string prefix_;           // "expired_then_" when the listening window had just run out
     long long deadlineMs_ = 0;
     MatchResult pending_;
+    Plan pendingPlan_;             // when the command waiting for "yes" came from the LLM
+    bool pendingIsPlan_ = false;
     std::string lastRanLabel_;     // the last command that ran, for the repeat guard
     long long lastRanMs_ = 0;
 };

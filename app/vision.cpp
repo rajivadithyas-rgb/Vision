@@ -1,7 +1,9 @@
 // Vision: hand gestures and/or voice commands, with a small control panel on the side of the screen.
 //   vision [model] [--mode gestures|voice|both] [--dry-run] [--fast] [--no-prompt] [--quiet] [--vad X]
-//          [--threads N] [--log file]
+//          [--threads N] [--log file] [--no-llm]
 // Without --mode it asks which mode to start. Starts LIVE (commands really run); --dry-run turns that off.
+// Voice: a sentence that matches none of the phrases goes to a local LLM (Ollama) if it is running; the
+// LLM may only pick Vision's own commands, and risky ones still need a "yes". --no-llm turns it off.
 //
 // The panel stays on top and never takes the keyboard focus, so key presses from gestures and voice
 // always go to the window you were using (your browser, editor, ...). Its buttons:
@@ -148,6 +150,7 @@ int main(int argc, char** argv) {
         else if (a == "--fast") cfg.fast = true;
         else if (a == "--no-prompt") cfg.prompt = false;
         else if (a == "--quiet") cfg.quiet = true;
+        else if (a == "--no-llm") cfg.llm = false;
         else if (a == "--vad" && i + 1 < argc) cfg.vad = std::stof(argv[++i]);
         else if (a == "--threads" && i + 1 < argc) cfg.threads = std::stoi(argv[++i]);
         else if (a == "--log" && i + 1 < argc) cfg.logPath = argv[++i];
@@ -266,7 +269,10 @@ int main(int argc, char** argv) {
             const size_t maxChars = 46;
             if (voice) {
                 const VoiceStatus st = voice->status();
-                const std::string phase = micMuted ? "MIC MUTED" : st.phase;
+                static std::string shownLlm;  // say in the console when the local LLM is ready, or why not
+                if (st.llm != shownLlm) { shownLlm = st.llm; std::cout << "Local LLM fallback: " << st.llm << "\n"; }
+                const bool llmLoading = st.llm == "starting" || st.llm.rfind("loading", 0) == 0;
+                const std::string phase = micMuted ? "MIC MUTED" : st.phase + (llmLoading ? "  (LLM loading)" : "");
                 const cv::Scalar col = micMuted ? cv::Scalar(0, 0, 255)
                                      : st.phase == "listening" ? cv::Scalar(0, 255, 0) : cv::Scalar(0, 255, 255);
                 cv::putText(canvas, clip("VOICE: " + phase, maxChars), {8, top + 18}, cv::FONT_HERSHEY_SIMPLEX, 0.45, col, 1, cv::LINE_AA);

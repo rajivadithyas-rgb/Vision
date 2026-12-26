@@ -40,6 +40,17 @@ bool setSpeakerVolume(int percent) {
     });
 }
 
+bool speakerVolume(int& percent, bool& muted) {
+    return withEndpoint(eRender, [&](IAudioEndpointVolume* v) {
+        float level = 0.f;
+        BOOL m = FALSE;
+        if (FAILED(v->GetMasterVolumeLevelScalar(&level)) || FAILED(v->GetMute(&m))) return false;
+        percent = (int)(level * 100.f + 0.5f);
+        muted = m != FALSE;
+        return true;
+    });
+}
+
 bool setMicMuted(bool muted) {
     return withEndpoint(eCapture, [muted](IAudioEndpointVolume* v) {
         return SUCCEEDED(v->SetMute(muted ? TRUE : FALSE, nullptr));

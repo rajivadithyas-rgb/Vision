@@ -45,8 +45,63 @@ std::string VoiceSession::errorReply(const std::string& reason) {
     return "Didn't catch that.";
 }
 
-bool VoiceSession::isRepeat(const MatchResult& r, long long nowMs) const {
-    return !lastRanLabel_.empty() && r.label() == lastRanLabel_ && nowMs - lastRanMs_ < repeatGuardMs;
+bool VoiceSession::isRepeat(const std::string& label, long long nowMs) const {
+    return !lastRanLabel_.empty() && label == lastRanLabel_ && nowMs - lastRanMs_ < repeatGuardMs;
+}
+
+static std::string seconds(double ms) {
+    std::ostringstream o;
+    o << std::fixed << std::setprecision(1) << ms / 1000.0 << " s";
+    return o.str();
+}
+
+bool VoiceSession::tryLlm(const std::string& text, const MatchResult& r, long long nowMs) {
+    if (strictNow_) return false;
+    if (r.reason != "no command matches well enough" && r.reason.rfind("ambiguous", 0) != 0) return false;
+    if (!askLlm && llmLoading) {
+        say("Didn't catch a command: " + r.reason + "; the local LLM is still loading");
+        lastOutcome = prefix_ + "rejected_llm_loading: " + r.reason;
+        reply("Still loading. Try again in a moment.");
+        state_ = State::Idle;
+        if (onResult) onResult(false);
+        return true;
+    }
+    if (!askLlm) return false;
+    if (onThinking) onThinking();
+    Plan p = askLlm(text);
+    const std::string took = seconds(p.reply.ms);
+    if (!p.ok) {
+        say("Didn't catch a command: " + r.reason + "; the local LLM: " + p.reason + " (" + took + ")");
+        lastOutcome = prefix_ + "llm_rejected: " + p.reason;
+        reply("Didn't catch that.");
+        state_ = State::Idle;
+        if (onResult) onResult(false);
+        return true;
+    }
+    prefix_ += "llm_";
+    if (isRepeat(p.label, nowMs)) {
+        say("Ignored: \"" + p.label + "\" just ran (repeat guard)");
+        lastOutcome = prefix_ + "ignored_repeat: " + p.label;
+        state_ = State::Idle;
+        return true;
+    }
+    if (p.confirm) {
+        pendingPlan_ = p;
+        pendingIsPlan_ = true;
+        state_ = State::AwaitingConfirm;
+        deadlineMs_ = nowMs + awaitMs;
+        say("Run \"" + p.label + "\"?  Say yes to confirm.  (local LLM, " + took + ")");
+        reply(confirmQuestion(p.label));
+        lastOutcome = prefix_ + "confirm_asked: " + p.label;
+        return true;
+    }
+    p.run();
+    ran(p.label, nowMs);
+    say("RAN: " + p.label + "  (local LLM, " + took + ")" + (dryRun ? "   [dry run: nothing was sent]" : ""));
+    lastOutcome = prefix_ + "ran: " + p.label;
+    state_ = State::Idle;
+    if (onResult) onResult(true);
+    return true;
 }
 
 // strict wake check: the first word must be exactly "vision" (no "division", no "a vision")
@@ -86,7 +141,7 @@ void VoiceSession::runCommand(const std::string& text, float conf, float noSpeec
         r.reason += looped_ ? " (stricter: whisper repeated itself)" : " (stricter while the PC is playing sound)";
     if (r.accepted) r.needsConfirm = r.cmd->confirm || r.action.confirm;
 
-    if (r.accepted && isRepeat(r, nowMs)) {
+    if (r.accepted && isRepeat(r.label(), nowMs)) {
         say("Ignored: \"" + r.label() + "\" just ran (repeat guard)");
         lastOutcome = prefix_ + "ignored_repeat: " + r.label();
         state_ = State::Idle;
@@ -95,18 +150,21 @@ void VoiceSession::runCommand(const std::string& text, float conf, float noSpeec
 
     if (r.accepted && !r.needsConfirm) {
         router_.execute(r);
-        ran(r, nowMs);
+        ran(r.label(), nowMs);
         say("RAN: " + r.label() + (dryRun ? "   [dry run: nothing was sent]" : ""));
         lastOutcome = prefix_ + "ran: " + r.label();
         state_ = State::Idle;
         if (onResult) onResult(true);
     } else if (r.accepted && r.needsConfirm) {
         pending_ = r;
+        pendingIsPlan_ = false;
         state_ = State::AwaitingConfirm;
         deadlineMs_ = nowMs + awaitMs;
         say("Run \"" + r.label() + "\"?  Say yes to confirm.");
         reply(confirmQuestion(r.label()));
         lastOutcome = prefix_ + "confirm_asked: " + r.label();
+    } else if (tryLlm(text, r, nowMs)) {
+        return;
     } else {
         std::string msg = "Didn't catch a command: " + r.reason;
         if (r.cmd) msg += "  (closest: " + r.cmd->name + ", score " + two(r.score) + ")";
@@ -162,10 +220,12 @@ void VoiceSession::handle(const std::string& heard, float conf, float noSpeech, 
         const bool yes = n == "yes" || n == "yeah" || n == "yep" || n == "confirm" || n == "do it" ||
                          n == "sure" || n == "ok" || n == "okay";
         if (yes) {
-            router_.execute(pending_);
-            ran(pending_, nowMs);
-            say("RAN: " + pending_.label() + (dryRun ? "   [dry run: nothing was sent]" : ""));
-            lastOutcome = "confirmed_ran: " + pending_.label();
+            const std::string label = pendingIsPlan_ ? pendingPlan_.label : pending_.label();
+            if (pendingIsPlan_) pendingPlan_.run();
+            else router_.execute(pending_);
+            ran(label, nowMs);
+            say("RAN: " + label + (dryRun ? "   [dry run: nothing was sent]" : ""));
+            lastOutcome = std::string(pendingIsPlan_ ? "llm_" : "") + "confirmed_ran: " + label;
         } else {
             say("Cancelled.");
             reply("Cancelled.");

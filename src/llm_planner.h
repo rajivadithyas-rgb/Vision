@@ -37,6 +37,9 @@ public:
 
     LlmPlanner(const CommandRouter& router, std::string model, OllamaClient client = OllamaClient());
 
+    // How long Ollama keeps the model loaded after a request ("30m"; "-1m" = until unloaded).
+    std::string keepAlive = "30m";
+
     // Asks the model. context: facts the model may need, e.g. "Current volume: 40%".
     // Does not run anything and does not touch the disk.
     Plan plan(const std::string& heard, const std::string& context = "") const;

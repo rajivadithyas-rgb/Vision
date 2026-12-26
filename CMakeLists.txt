@@ -97,6 +97,8 @@ target_link_libraries(vision_cli PRIVATE stt)
 add_executable(llm_check tools/llm_check.cpp)
 target_compile_definitions(llm_check PRIVATE TOOLS_DIR="${CMAKE_SOURCE_DIR}/tools" RESULTS_DIR="${CMAKE_SOURCE_DIR}/results")
 target_link_libraries(llm_check PRIVATE stt)
+add_executable(voice_llm_selftest tools/voice_llm_selftest.cpp)  # the fallback's rules, with a fake LLM
+target_link_libraries(voice_llm_selftest PRIVATE stt)
 
 # ---- Vision: gestures + voice in one program
 add_executable(vision app/vision.cpp)
