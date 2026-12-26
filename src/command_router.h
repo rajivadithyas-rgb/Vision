@@ -82,6 +82,7 @@ public:
                       float noSpeechProb = 0.f, bool confirmed = false) const;  // decide + run
     void execute(const MatchResult& r) const;                    // run an accepted match
     std::vector<std::string> firstPhrases() const;               // one phrase per command (for biasing whisper; "num" shown as 50)
+    const std::vector<Command>& commands() const { return cmds_; }  // for the LLM fallback's command list
 
 private:
     std::vector<Command> cmds_;

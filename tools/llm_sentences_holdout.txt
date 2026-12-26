@@ -1,0 +1,57 @@
+# Held-out test sentences for llm_check (same format as llm_sentences.txt).
+# Written on 26 Dec 2026 BEFORE the prompt fixes made from llm_sentences.txt, and never used to tune
+# the prompt: run with  llm_check --file tools/llm_sentences_holdout.txt  for an honest score.
+# The tests say the current volume is 40%.
+
+# ---- same commands, new words
+Show desktop | minimise everything
+Screenshot | save what's on my screen as a picture
+Close tab | I'm done with this tab
+Next tab | move one tab over to the right
+Previous tab | back to the previous tab please
+Next track | I don't like this song, next
+Previous track | replay the song that just finished
+Play / pause | pause the video
+Play / pause | resume the music
+Mute / unmute | turn off all the sound
+Mute mic | don't listen to me for a while
+Scroll down | read further down the page
+Scroll up | take me back up the page
+Open Calculator | I need to work out a sum
+Open Notepad | I want to jot down a note
+Open File Explorer | where are my documents
+Open Task Manager | something is slowing my laptop down
+Open Settings | I want to change my wifi settings
+Open Chrome | launch google chrome
+Open Gmail | let me read my inbox
+Open GitHub | open my code repositories site
+Lock computer | I'm stepping away, lock it
+Cursor mode on | I want to use my hand as a mouse
+Cursor mode off | stop moving the pointer with my hand
+
+# ---- volume
+Set volume >40 | louder please
+Set volume <40 or Volume down | that's way too noisy
+Set volume 10 | volume ten percent
+Set volume 0 or Mute / unmute | make it completely silent
+
+# ---- searches and files
+Search Google: train times to london | look up train times to london
+Search YouTube: guitar lessons | show me guitar lesson videos
+Open file: budget | open the budget spreadsheet
+
+# ---- repeats and several steps
+Scroll up x>1 | scroll up loads
+Previous tab x2 | go back two tabs
+Open Notepad; Type text: buy milk | open notepad and type buy milk
+Open Calculator; Screenshot | open the calculator then take a screenshot
+
+# ---- should do nothing
+none | what's the date today
+none | who won the football last night
+none | this video is funny
+none | I love this playlist
+none | open the fridge
+none | uninstall chrome
+none | good morning vision
+none | empty the recycle bin

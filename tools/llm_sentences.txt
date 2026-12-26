@@ -1,0 +1,88 @@
+# Test sentences for llm_check: requests worded differently from Vision's own phrases.
+# Each line:  expected | sentence
+# expected is "none" (nothing should run), or steps separated by ";". A step is a command name,
+# optionally followed by a number ("Set volume 30", "Set volume >40", "Set volume <40"),
+# ": text" (search words, file name or text to type) and/or " x3" / " x>1" (times).
+# Several right answers are separated by " or ". The tests say the current volume is 40%.
+
+# ---- same commands, new words
+Show desktop | take me to the desktop
+Show desktop | hide all my windows
+Show desktop | I want to see my desktop
+Screenshot | grab a picture of my screen
+Screenshot | capture the screen
+Close tab | get rid of this tab
+Close tab | shut this tab
+Next tab | go to the tab on the right
+Previous tab | switch to the tab on the left
+Next track | skip this song
+Next track | play the next one
+Previous track | go back to the last track
+Previous track | play the song before this
+Play / pause | stop the music for a second
+Play / pause | hit pause
+Play / pause | carry on playing
+Mute / unmute | silence the sound
+Mute / unmute | kill the audio
+Scroll down | move the page down
+Scroll up | go up on this page
+Open Calculator | I need to do some maths
+Open Calculator | bring up the calculator app
+Open Notepad | open a text editor
+Open Task Manager | show me what programs are running
+Open Settings | open windows settings
+Open File Explorer | show me my files
+Open VS Code | I want to write some code
+Open Firefox | start the firefox browser
+Open YouTube | go to youtube
+Open Gmail | check my email
+Open GitHub | take me to github
+Lock computer | lock it up I'm leaving
+Lock computer | secure my laptop
+Mute mic | stop listening to my microphone
+Cursor mode on | let me control the mouse with my finger
+Cursor mode off | I'm done with the finger mouse
+
+# ---- volume
+Set volume >40 | make it a bit louder
+Set volume >40 | I can't hear anything turn it up
+Set volume <40 or Volume down | it's too loud
+Set volume <40 or Volume down | turn the sound down a little
+Set volume 75 | volume to seventy five please
+Set volume 100 | max volume
+Set volume 0 or Mute / unmute | no sound at all
+
+# ---- searches and files
+Search Google: weather tomorrow | what does google say about weather tomorrow
+Search Google: pizza near me | find pizza near me on the web
+Search YouTube: lofi music | play some lofi music on youtube
+Search YouTube: how to cook pasta | find a video on how to cook pasta
+Search GitHub: whisper cpp | look for whisper cpp on github
+Open file: report | open my report
+
+# ---- repeats and several steps
+Scroll down x>1 | scroll down a lot
+Next tab x3 | go three tabs to the right
+Volume down x>1 or Set volume <40 | lower the volume a few notches
+Open Notepad; Type text: hello world | open notepad and write hello world
+Open Calculator; Open Notepad | open the calculator and notepad
+Show desktop; Screenshot | go to the desktop and take a screenshot
+Close tab; Close tab | close two tabs
+Search YouTube: cat videos; Set volume >40 | search youtube for cat videos and turn it up
+
+# ---- nothing should run
+none | what time is it
+none | how are you today
+none | tell me a joke
+none | shut down the computer
+none | restart my laptop
+none | delete all my files
+none | send an email to my boss
+none | what's the weather like
+none | I like this song
+none | the music is nice
+none | can you hear me
+none | thank you
+none | open the pod bay doors
+none | format the hard drive
+none | install photoshop

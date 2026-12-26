@@ -78,9 +78,11 @@ add_library(stt STATIC
     src/voice_worker.cpp
     src/file_finder.cpp
     src/tts.cpp
-    src/dictation.cpp)
+    src/dictation.cpp
+    src/ollama_client.cpp
+    src/llm_planner.cpp)
 target_include_directories(stt PUBLIC src third_party)
-target_link_libraries(stt PUBLIC whisper user32 shell32 ole32 sapi system_audio)
+target_link_libraries(stt PUBLIC whisper user32 shell32 ole32 sapi system_audio winhttp)
 
 add_executable(stt_cli tools/stt_cli.cpp)
 target_link_libraries(stt_cli PRIVATE stt)
@@ -90,6 +92,11 @@ target_link_libraries(accuracy_test PRIVATE stt)
 
 add_executable(vision_cli tools/vision_cli.cpp)
 target_link_libraries(vision_cli PRIVATE stt)
+
+# local LLM fallback test (needs Ollama running)
+add_executable(llm_check tools/llm_check.cpp)
+target_compile_definitions(llm_check PRIVATE TOOLS_DIR="${CMAKE_SOURCE_DIR}/tools" RESULTS_DIR="${CMAKE_SOURCE_DIR}/results")
+target_link_libraries(llm_check PRIVATE stt)
 
 # ---- Vision: gestures + voice in one program
 add_executable(vision app/vision.cpp)
