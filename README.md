@@ -12,7 +12,7 @@ It started with scrolling. I was tired of reaching for the arrow keys, so I buil
 
 **Gestures.** A webcam tracks one hand (MediaPipe palm detection and hand landmarks, run with OpenCV DNN) and recognises six hand shapes. Short sequences of shapes trigger actions: media keys, tabs, screenshot, scrolling, mic mute. In **cursor mode** one finger steers the mouse cursor and the OK sign clicks.
 
-**Voice.** The microphone feeds [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`base.en`, CPU only). Commands start with the wake word **"Vision"**. A command only runs when the match is clear; ordinary speech, and sound from videos or music, does nothing.
+**Voice.** The microphone feeds [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`base.en`, CPU only). Commands start with the wake word **"Vision"**. A command only runs when the match is clear; ordinary speech, and sound from videos or music, does nothing. Requests in your own words ("Vision, I need to do some maths") go to an optional **local LLM** (Ollama), which may only choose Vision's own commands.
 
 **Control panel.** A small always-on-top panel in the bottom-right corner shows the camera, what Vision heard and what it did, with the buttons **LIVE / DRY RUN**, **MIC**, **CURSOR** (when the camera is on) and **STOP**. It never takes the keyboard focus, so key presses from gestures and voice always reach the window you are using.
 
@@ -28,6 +28,7 @@ It asks for a mode: **Gestures only**, **Voice only**, or **Both**. Skip the que
 - **Ctrl+Alt+Q** quits from anywhere; **Ctrl+Alt+M** mutes or unmutes the microphone from anywhere.
 - Vision answers out loud only when it needs you: a question before a risky command ("Lock computer?") or a short error ("Didn't catch that", "File not found"). Otherwise it beeps. `--quiet` switches to beeps only.
 - `--fast` makes whisper several times faster (about 0.3 s instead of 1.5-3 s per command) at some cost in reliability.
+- If [Ollama](https://ollama.com) is running, the local LLM fallback turns on by itself (see below). `--no-llm` turns it off.
 
 ## Voice commands
 
@@ -45,6 +46,25 @@ Say "Vision" and the command in one go, or say "Vision", wait for the beep, then
 | Cursor mode | cursor on, cursor off (needs the camera: Gestures or Both mode) |
 | Vision itself | pause listening, resume listening |
 | Asks first | lock computer (runs only after you say "yes") |
+
+## Say it your own way: the local LLM fallback
+
+The phrases above run instantly. Anything else said after "Vision" goes to a small language model running on the laptop through [Ollama](https://ollama.com) (`qwen2.5-coder:7b`), which turns it into Vision's own commands:
+
+| You say | Vision runs |
+|---|---|
+| "Vision, I need to do some maths" | Open Calculator |
+| "Vision, make it a bit louder" (volume at 40%) | Set volume 50 |
+| "Vision, open notepad and write hello world" | Open Notepad, then types "hello world" |
+| "Vision, go three tabs to the right" | Next tab, 3 times |
+| "Vision, lock it up, I'm leaving" | asks "Lock computer?" and waits for "yes" |
+| "Vision, what time is it" | nothing (says "Didn't catch that.") |
+
+- **It can only use Vision's commands.** The model's answer is forced into a fixed JSON shape whose command names are an exact list, at most 3 steps. It cannot invent an action, run a program of its choice or reach the internet; risky commands still need a spoken "yes".
+- **It is a fallback.** A listed phrase never goes to the model. Unclear speech, speech without the wake word, and anything heard while the PC was playing sound never do either.
+- **Offline.** Ollama runs the model on this machine; Vision talks to it at `127.0.0.1` only.
+- **Setup:** install Ollama, run `ollama pull qwen2.5-coder:7b` (4.7 GB), and keep the Ollama app running. Vision finds it at start and loads the model in the background (about 20-30 s; the panel shows "(LLM loading)"). The model stays loaded (4.8 GB of memory) while Vision runs and is freed when Vision closes. Without Ollama, voice works as before.
+- Each request takes about **1.5 s** on this laptop's CPU (3 s for several steps). See Results for accuracy.
 
 ## Hand gestures
 
@@ -94,7 +114,7 @@ microphone -> speech detector -> whisper.cpp -> wake word -> guards -> command r
 
 1. **Speech detector.** Calibrates on 2 s of room noise, then cuts the audio into utterances.
 2. **Whisper,** given the list of commands as context, which makes it mishear them far less (see results).
-3. **Command router.** Cleans the text ("can you", "please" and similar are dropped) and compares it with every known phrase by edit distance. A command runs only if the best match scores at least **0.90**, beats the runner-up by **0.05**, whisper's confidence is at least **0.30** and its no-speech estimate is at most **0.60**.
+3. **Command router.** Cleans the text ("can you", "please" and similar are dropped) and compares it with every known phrase by edit distance. A command runs only if the best match scores at least **0.90**, beats the runner-up by **0.05**, whisper's confidence is at least **0.30** and its no-speech estimate is at most **0.60**. When the words were clear but no phrase matches, the local LLM fallback may be asked, under the same guards below.
 4. **Guards against sound that is not you:**
    - **Speaker guard.** Vision measures the PC's own audio output. If a video or song was playing while it heard a command, it becomes strict: the wake word must be exactly "Vision" and the match near-perfect (0.97).
    - **Whisper loop guard.** Whisper sometimes repeats itself ("vision, next tab, vision, next tab, ..."). Its output is capped to what fits the clip, and a repeating transcript is cut to one copy and judged strictly.
@@ -117,11 +137,21 @@ microphone -> speech detector -> whisper.cpp -> wake word -> guards -> command r
 - **Hand tracking.** The slow palm detector now runs only when the hand is lost; in between, the hand is followed from the last frame's landmarks. Model time per frame went from about 88 ms to **16 ms**, with the detector running on 8% of frames. In that run (bright light and a mirror behind the hand) accuracy was 89%, lower than the 98.8% run, mostly a tilted fist drifting to "open palm" and rounds at about 120 cm (see `results/gesture_runs.md`).
 - **Cursor mode.** Measured with `cursor_check` on 1.5 cm dots: the first version crept when the finger was meant to be still (54% of frames), because the anchor was set while the finger was still rising into place; waiting until the fingertip settles fixed it (0%). Clicking (then with a pinch) hit **9 of 9** dots, 0.3 cm from the centre, with **0 accidental clicks** in 20 s of steering, but took about 10 s per click, mostly slow travel; a faster speed setting overshot and was rejected. The OK sign replaced the pinch afterwards. See `results/cursor_runs.md`.
 - **Gaze mode (experiment, stopped).** Pointing at the screen by turning the head, then snapping to the nearest button, was built and measured in three steps but not added to the app. The face was found in 100% of frames; head angles come from MediaPipe's 468-point face model, because the simpler YuNet points barely followed nodding. Pointing error was about **1.3 cm** with 0.8 cm wobble on a 30 cm screen; smoothing could not remove the wobble, since it is real head movement. Snapping to UI Automation elements needed several rounds of rules before the highlight stopped flickering (231 changes a minute down to 36, flicker-backs 38 to 0). It worked, but did not feel reliable enough to use every day, so it was stopped before clicking was added. Details and every run: `results/head_pointing_runs.md`.
-- **Known limits.** Single short words ("mute", "yes") are the least reliable. Only listed phrasings work: "gonna play some music" is rejected. The speaker guard measures what the PC plays, not what the microphone hears, so with headphones it is stricter than it needs to be.
+- **Local LLM fallback.** Measured with `llm_check` on sentences worded differently from Vision's phrases, typed (not spoken), phrase matcher first and the LLM only for what it leaves:
+
+  | Sentence set | Phrase matcher alone | Phrase matcher, then LLM | Ran something it should not |
+  |---|---|---|---|
+  | 72 sentences, used to tune the prompt | 16 (22%) | 67 (93%) | 1 |
+  | **43 new sentences, written before tuning and never tuned on** | 13 (30%) | **36 (84%)** | 1 |
+
+  The 84% is the honest number; the 93% is on the set the prompt was tuned on. Three models were compared: `qwen3:1.7b` got 57%, `qwen3:4b` was as accurate as `qwen2.5-coder:7b` but 2-3 times slower (it writes its JSON with spaces and line breaks, twice the tokens). The two wrong actions were comments taken as requests ("I like this song" pressed play / pause). See `results/llm_check_*.md`.
+- **Known limits.** Single short words ("mute", "yes") are the least reliable. Without the local LLM, only listed phrasings work: "gonna play some music" is rejected. With it, a comment about what is playing can still press play / pause, and a sentence that starts like a listed search ("search YouTube for cats and turn it up") is taken by the phrase matcher whole. The speaker guard measures what the PC plays, not what the microphone hears, so with headphones it is stricter than it needs to be.
 
 ## Build
 
 **Requirements:** Windows 10/11, Visual Studio Build Tools (MSVC), CMake 3.16 or newer (the copy included with the Build Tools works), Git, and [vcpkg](https://github.com/microsoft/vcpkg) with OpenCV (`vcpkg install opencv:x64-windows`).
+
+**Optional:** [Ollama](https://ollama.com) with `qwen2.5-coder:7b`, for the local LLM fallback. Nothing extra is needed to build: Vision talks to Ollama over HTTP with WinHTTP, part of Windows.
 
 **First time:** run `powershell -ExecutionPolicy Bypass -File scripts\setup.ps1`. It downloads `miniaudio.h`, the whisper model and the two hand models if they are missing (and the two face models, used only by the gaze experiment).
 
@@ -150,6 +180,8 @@ Always use the **Release** configuration; Debug is many times slower. Close a ru
 | `accuracy_test` | Measures accuracy, wrong commands and false triggers; writes a CSV; never runs commands |
 | `gesture_eval` | Measures hand-shape recognition: asks for each shape straight on, tilted and far away, and writes a confusion matrix to `results/gesture_eval.md`; never presses keys |
 | `cursor_check` | Measures cursor mode: steering onto dots, and with `--click` clicking (caught by an invisible test window, so nothing else is clicked) |
+| `llm_check` | Measures the local LLM fallback on test sentences (`tools/llm_sentences*.txt`) against the phrase matcher; `--model` to compare models. Needs Ollama; never runs commands |
+| `voice_llm_selftest` | Checks the fallback's rules (when the LLM is asked, "yes" for risky steps, strict mode, repeat guard) with a fake LLM; `--real` also uses the real model, in dry run |
 | `face_check`, `pointing_eval`, `snap_check` | The gaze-mode experiment: is the face found, how well head pointing hits dots on screen, and what it would snap to. They never click or move the mouse, and save only numbers |
 
 `vision` writes `vision_log.csv`: every utterance, what was heard, the decision, timings, and whether the PC was playing sound. It contains what you said, so it is not committed.
@@ -177,12 +209,16 @@ src/
   file_finder.*            finds a file by its spoken name
   tts.*                    spoken replies (Windows voice, SAPI)
   dictation.*              type mode: what to type, "new line", "delete that", phantom-text filter
+  ollama_client.*          talks to a local Ollama server (WinHTTP)
+  llm_planner.*            local LLM fallback: prompt and JSON schema from the command list, checks the answer
+  json_lite.h              small JSON parser
 cursor/                    cursor mode: steering, smooth cursor mover, OK-sign click
 gaze/                      gaze-mode experiment (not used by the app): face points, head angles,
                            calibration and smoothing, on-screen markers, UI Automation snapping
-tools/                     vision_cli, stt_cli, accuracy_test, gesture_eval, cursor_check, and the gaze tools
+tools/                     vision_cli, stt_cli, accuracy_test, gesture_eval, cursor_check, llm_check,
+                           voice_llm_selftest, the LLM test sentences, and the gaze tools
 scripts/setup.ps1          downloads miniaudio.h, the whisper model, and the hand and face models
-results/                   measured runs (voice, gestures, gaze experiment)
+results/                   measured runs (voice, gestures, cursor, local LLM, gaze experiment)
 docs/PROJECT_NOTES.md      design notes, decisions and next steps
 models/                    all models downloaded by setup.ps1 (not in git)
 ```
@@ -202,4 +238,5 @@ The original gesture-only version is tagged [`v1-gestures`](../../tree/v1-gestur
 
 - Hand detection and landmark models: MediaPipe, via the [OpenCV Zoo](https://github.com/opencv/opencv_zoo).
 - Speech recognition: [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Audio capture: [miniaudio](https://github.com/mackron/miniaudio).
+- Local LLM: [Ollama](https://ollama.com) running Qwen2.5-Coder 7B (Apache 2.0).
 - Developed with assistance from Claude.
