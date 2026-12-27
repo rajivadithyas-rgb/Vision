@@ -30,7 +30,18 @@ bool OllamaClient::request(const std::string& path, const std::string& body, int
     HINTERNET r = c ? WinHttpOpenRequest(c, body.empty() ? L"GET" : L"POST", widen(path).c_str(), nullptr,
                                          WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, 0)
                     : nullptr;
-    if (r) {
+    if (r) {  // register it, so cancel() on another thread can close it and end the wait
+        std::lock_guard<std::mutex> lk(live_->mu);
+        if (live_->cancelled) {
+            WinHttpCloseHandle(r);
+            r = nullptr;
+        } else {
+            live_->request = r;
+        }
+    }
+    if (!r && live_->cancelled) {
+        err = "cancelled";
+    } else if (r) {
         const wchar_t* hdr = L"Content-Type: application/json\r\n";
         if (WinHttpSendRequest(r, body.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : hdr, body.empty() ? 0 : (DWORD)-1L,
                                (LPVOID)(body.empty() ? nullptr : body.data()), (DWORD)body.size(), (DWORD)body.size(), 0) &&
@@ -50,17 +61,33 @@ bool OllamaClient::request(const std::string& path, const std::string& body, int
             ok = true;
         } else {
             const DWORD e = GetLastError();
-            err = e == ERROR_WINHTTP_TIMEOUT ? "Ollama did not answer in time"
+            err = live_->cancelled ? "cancelled"
+                  : e == ERROR_WINHTTP_TIMEOUT ? "Ollama did not answer in time"
                   : e == ERROR_WINHTTP_CANNOT_CONNECT ? "Ollama is not running (start the Ollama app)"
                                                       : "HTTP error " + std::to_string(e);
         }
     } else {
         err = "could not open the connection";
     }
-    if (r) WinHttpCloseHandle(r);
+    if (r) {  // close it unless cancel() already did
+        std::lock_guard<std::mutex> lk(live_->mu);
+        if (live_->request == r) {
+            WinHttpCloseHandle(r);
+            live_->request = nullptr;
+        }
+    }
     if (c) WinHttpCloseHandle(c);
     WinHttpCloseHandle(s);
     return ok;
+}
+
+void OllamaClient::cancel() const {
+    std::lock_guard<std::mutex> lk(live_->mu);
+    live_->cancelled = true;
+    if (live_->request) {
+        WinHttpCloseHandle(live_->request);  // the waiting WinHTTP call returns with an error
+        live_->request = nullptr;
+    }
 }
 
 std::string OllamaClient::version(int timeoutMs) const {

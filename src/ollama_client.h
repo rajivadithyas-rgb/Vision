@@ -1,6 +1,9 @@
 #pragma once
 // Talks to a local Ollama server (http://127.0.0.1:11434) over plain HTTP on this machine only.
 // Nothing leaves the laptop: Ollama runs the model locally. Uses WinHTTP, which is part of Windows.
+#include <atomic>
+#include <memory>
+#include <mutex>
 #include <string>
 
 class OllamaClient {
@@ -32,10 +35,20 @@ public:
     // Memory the model uses while loaded (from /api/ps), in MB; -1 if it is not loaded.
     double loadedMB(const std::string& model) const;
 
+    // Stops a request that is waiting on another thread (Vision closing while the model loads).
+    // Every later request of this client and its copies fails at once with "cancelled".
+    void cancel() const;
+
 private:
     // POST (body non-empty) or GET; returns the HTTP body, or false on a connection error.
     bool request(const std::string& path, const std::string& body, int timeoutMs, std::string& out,
                  int& status, std::string& err) const;
     std::string host_;
     int port_;
+    struct Live {  // shared by copies, so cancel() reaches the request in flight
+        std::mutex mu;
+        void* request = nullptr;  // the WinHTTP request in progress
+        std::atomic<bool> cancelled{false};
+    };
+    std::shared_ptr<Live> live_ = std::make_shared<Live>();
 };

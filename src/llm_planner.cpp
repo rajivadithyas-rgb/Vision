@@ -101,7 +101,7 @@ const Command* LlmPlanner::find(const std::string& name) const {
 Plan LlmPlanner::plan(const std::string& heard, const std::string& context) const {
     Plan p;
     const std::string user = (context.empty() ? "" : context + "\n") + "Request: " + heard;
-    p.reply = client_.chat(model_, system_, user, schema_, 200, 60000, keepAlive);
+    p.reply = client_.chat(model_, system_, user, schema_, 200, timeoutMs, keepAlive);
     p.raw = p.reply.content;
     if (!p.reply.ok) { p.reason = p.reply.error; return p; }
     json::Value v;

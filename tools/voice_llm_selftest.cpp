@@ -6,8 +6,11 @@
 //   - when the LLM has no answer, Vision says "Didn't catch that." as before
 //   - the repeat guard also covers LLM plans
 // With --real it also sends a few sentences to the real model through the whole session (dry run).
-//   voice_llm_selftest [--real]
+//   voice_llm_selftest [--real] [--cancel]
+// With --cancel it checks that closing Vision while the model loads stops the load at once (needs Ollama).
+#include <chrono>
 #include <iostream>
+#include <thread>
 #include <string>
 
 #include "actions.h"
@@ -24,6 +27,25 @@ static void check(bool ok, const std::string& what) {
 
 int main(int argc, char** argv) {
     const bool real = argc > 1 && std::string(argv[1]) == "--real";
+    if (argc > 1 && std::string(argv[1]) == "--cancel") {
+        // Start loading the model with a long limit, cancel after 2 s from another thread: the
+        // request must end within a second, with "cancelled", and later requests fail at once.
+        OllamaClient client;
+        if (client.version().empty()) { std::cout << "Ollama is not running\n"; return 1; }
+        OllamaClient().unload(LlmPlanner::kDefaultModel);  // start from "not loaded"
+        std::thread canceller([client] { std::this_thread::sleep_for(std::chrono::seconds(2)); client.cancel(); });
+        const auto t0 = std::chrono::steady_clock::now();
+        const auto r = client.chat(LlmPlanner::kDefaultModel, "", "hello", "", 10, 180000, "-1m");
+        const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        canceller.join();
+        std::cout << "  request ended after " << s << " s: " << (r.ok ? "ok" : r.error) << "\n";
+        check(!r.ok && r.error == "cancelled" && s < 3.0, "a load in progress stops within 1 s of cancel()");
+        const auto r2 = client.chat(LlmPlanner::kDefaultModel, "", "hello", "", 10, 180000, "-1m");
+        check(!r2.ok && r2.error == "cancelled", "later requests of a cancelled client fail at once");
+        check(OllamaClient().unload(LlmPlanner::kDefaultModel), "a fresh client can still unload the model");
+        std::cout << (g_fails ? "SOME CHECKS FAILED\n" : "all passed\n");
+        return g_fails ? 1 : 0;
+    }
     actions::setLive(false);  // nothing is pressed, whatever happens
     CommandRouter router;
     registerDefaultCommands(router);

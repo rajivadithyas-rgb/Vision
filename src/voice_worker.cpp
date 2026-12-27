@@ -56,26 +56,45 @@ bool VoiceWorker::start(std::string& error) {
 void VoiceWorker::llmStart() {
     auto set = [&](const std::string& s) { std::lock_guard<std::mutex> lk(mu_); st_.llm = s; };
     set("starting");
-    OllamaClient client;
-    if (client.version().empty()) { set("off (Ollama is not running)"); return; }
-    auto planner = std::make_unique<LlmPlanner>(router_, cfg_.llmModel, client);
+    if (llmClient_.version().empty()) { set("off (Ollama is not running)"); return; }
+    auto planner = std::make_unique<LlmPlanner>(router_, cfg_.llmModel, llmClient_);
     planner->keepAlive = "-1m";  // stays loaded while Vision runs; stop() frees it
-    set("loading " + cfg_.llmModel + "...");
-    const Plan warm = planner->plan("hello");  // loads the model (about 20 s the first time)
-    if (!warm.reply.ok) { set("off (" + warm.reply.error + ")"); return; }
-    llm_ = std::move(planner);
-    llmReady_ = true;
-    set("ready: " + cfg_.llmModel);
+    // Loading competes with whisper and the camera for the CPU: on 26 Dec 2026 it took about 60 s
+    // and the old 60 s limit switched the fallback off for the whole session. So: up to 3 minutes
+    // per try, and 3 tries 20 s apart. Quitting Vision cancels a try (stop() -> llmClient_.cancel()).
+    planner->timeoutMs = 180000;
+    llmTried_ = true;
+    std::string why;
+    for (int attempt = 1; attempt <= 3 && !quit_; ++attempt) {
+        set("loading " + cfg_.llmModel + (attempt > 1 ? " (try " + std::to_string(attempt) + " of 3)" : "") + "...");
+        const Plan warm = planner->plan("hello");  // loads the model
+        if (warm.reply.ok) {
+            planner->timeoutMs = 60000;  // normal requests
+            llm_ = std::move(planner);
+            llmReady_ = true;
+            set("ready: " + cfg_.llmModel);
+            return;
+        }
+        why = warm.reply.error;
+        if (quit_ || why == "cancelled") return;
+        if (attempt < 3) {
+            set("loading failed (" + why + "), trying again in 20 s");
+            for (int i = 0; i < 200 && !quit_; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+    set("off (" + why + ")");
 }
 
 void VoiceWorker::stop() {
     quit_ = true;
     if (th_.joinable()) th_.join();
     if (meterTh_.joinable()) meterTh_.join();
-    if (llmTh_.joinable()) llmTh_.join();  // waits if the model is still loading
-    if (llmReady_) {
-        llm_->client().unload(cfg_.llmModel);  // give the memory back
-        llmReady_ = false;
+    llmClient_.cancel();                   // ends a model load still in progress at once
+    if (llmTh_.joinable()) llmTh_.join();
+    llmReady_ = false;
+    if (llmTried_) {
+        OllamaClient().unload(cfg_.llmModel);  // give the memory back (a fresh client: this one is cancelled)
+        llmTried_ = false;
     }
     mic_.stop();
 }

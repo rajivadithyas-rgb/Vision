@@ -39,6 +39,7 @@ public:
 
     // How long Ollama keeps the model loaded after a request ("30m"; "-1m" = until unloaded).
     std::string keepAlive = "30m";
+    int timeoutMs = 60000;          // per request; the start-up warm-up uses longer (the model may still be loading)
 
     // Asks the model. context: facts the model may need, e.g. "Current volume: 40%".
     // Does not run anything and does not touch the disk.

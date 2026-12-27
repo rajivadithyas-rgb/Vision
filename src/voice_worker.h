@@ -73,6 +73,8 @@ private:
     std::thread th_, meterTh_, llmTh_;
     std::unique_ptr<LlmPlanner> llm_;                // set by llmStart, used by run() once llmReady_
     std::atomic<bool> llmReady_{false}, llmLoading_{false};
+    OllamaClient llmClient_;                         // shared with the planner, so stop() can cancel a load
+    std::atomic<bool> llmTried_{false};              // a model load was asked for: stop() frees it
     std::chrono::steady_clock::time_point t0_ = std::chrono::steady_clock::now();
     mutable std::mutex meterMu_;
     std::deque<std::pair<long long, float>> peaks_;  // (ms, output peak), last ~15 s

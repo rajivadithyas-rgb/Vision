@@ -100,6 +100,9 @@ target_link_libraries(llm_check PRIVATE stt)
 add_executable(voice_llm_selftest tools/voice_llm_selftest.cpp)  # the fallback's rules, with a fake LLM
 target_link_libraries(voice_llm_selftest PRIVATE stt)
 
+add_executable(type_check tools/type_check.cpp)  # does type mode put the right characters on screen?
+target_link_libraries(type_check PRIVATE stt)
+
 # ---- Vision: gestures + voice in one program
 add_executable(vision app/vision.cpp)
 target_compile_definitions(vision PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models")

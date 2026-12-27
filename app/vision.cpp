@@ -231,9 +231,11 @@ int main(int argc, char** argv) {
             if (useGestures) {
                 if (!cap.read(frame)) break;
                 const bool busy = voice && voice->busy();
-                // While whisper works on a type-mode piece, run the hand models on every 3rd frame only:
-                // whisper gets more of the CPU, and the OK-sign hold changes slowly anyway.
-                const bool skip = voice && voice->busyTyping() && (++frameNo % 3 != 0);
+                // While whisper works (a type-mode piece or a command), run the hand models on every 3rd
+                // frame only: whisper gets more of the CPU. Commands took 5-6.6 s with the camera at full
+                // speed (27 Dec 2026). Not in cursor mode, where the pointer must stay smooth.
+                const bool slowDown = voice && (voice->busyTyping() || (voice->busy() && !cursor->on()));
+                const bool skip = slowDown && (++frameNo % 3 != 0);
                 if (!skip || small.empty()) {
                     pipeline->process(frame, live, 50, cursor->on());  // cursor mode pauses the other gestures
                     if (pipeline->takeCursorRequest()) cursor->setOn(true);  // point then peace
