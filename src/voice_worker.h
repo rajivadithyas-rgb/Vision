@@ -31,7 +31,8 @@ public:
         std::string model = "models/ggml-base.en.bin";
         int threads = 4;
         bool live = false;           // false: dry run, nothing is pressed or opened
-        bool fast = false;           // shrink whisper's window for speed
+        bool fast = true;            // shrink whisper's window for speed (default since 27 Dec 2026: 3-4.6 s per
+                                     // command with the full window; --no-fast in vision turns it off)
         bool prompt = true;          // bias whisper toward the known commands
         float vad = -1.f;            // speech threshold override (< 0: calibrate)
         std::string logPath = "vision_log.csv";  // empty: no log

@@ -1,5 +1,5 @@
 // Vision: hand gestures and/or voice commands, with a small control panel on the side of the screen.
-//   vision [model] [--mode gestures|voice|both] [--dry-run] [--fast] [--no-prompt] [--quiet] [--vad X]
+//   vision [model] [--mode gestures|voice|both] [--dry-run] [--no-fast] [--no-prompt] [--quiet] [--vad X]
 //          [--threads N] [--log file] [--no-llm]
 // Without --mode it asks which mode to start. Starts LIVE (commands really run); --dry-run turns that off.
 // Voice: a sentence that matches none of the phrases goes to a local LLM (Ollama) if it is running; the
@@ -147,7 +147,8 @@ int main(int argc, char** argv) {
         const std::string a = argv[i];
         if (a == "--live") cfg.live = true;
         else if (a == "--dry-run") cfg.live = false;
-        else if (a == "--fast") cfg.fast = true;
+        else if (a == "--fast") cfg.fast = true;  // the default now; kept so old shortcuts still work
+        else if (a == "--no-fast") cfg.fast = false;  // whisper's full window: slower, fewer repetition loops
         else if (a == "--no-prompt") cfg.prompt = false;
         else if (a == "--quiet") cfg.quiet = true;
         else if (a == "--no-llm") cfg.llm = false;
