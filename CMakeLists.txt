@@ -47,7 +47,9 @@ add_executable(cursor_check tools/cursor_check.cpp)
 target_compile_definitions(cursor_check PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models" RESULTS_DIR="${CMAKE_SOURCE_DIR}/results")
 target_link_libraries(cursor_check PRIVATE gesture_lib gdi32 winmm)
 
-# ---- cursor_selftest: cursor mode's drag logic on made-up frames (no camera)
+# ---- gesture_selftest and cursor_selftest: gesture sequences and cursor drag logic on made-up frames (no camera)
+add_executable(gesture_selftest tools/gesture_selftest.cpp)  # the gesture sequences, on made-up frames
+target_link_libraries(gesture_selftest PRIVATE gesture_lib)
 add_executable(cursor_selftest tools/cursor_selftest.cpp)
 target_link_libraries(cursor_selftest PRIVATE gesture_lib gdi32 winmm)
 

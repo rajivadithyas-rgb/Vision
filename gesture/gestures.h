@@ -5,7 +5,8 @@
 #include <array>
 #include <vector>
 
-// The six-letter alphabet: O open palm, F fist, P peace, I point, C pinch, K ok sign
+// The alphabet: O open palm, F fist, P peace, I point, K ok sign. (C pinch is kept in the list for
+// the measuring tools, but classify() no longer returns it: 27 Dec 2026.)
 enum class Sym { None, O, F, P, I, C, K, Count };
 inline constexpr char kLetter[] = {'?', 'O', 'F', 'P', 'I', 'C', 'K'};
 inline const char* const kSymName[] = {"", "OPEN PALM", "FIST", "PEACE", "POINT", "PINCH", "OK SIGN"};

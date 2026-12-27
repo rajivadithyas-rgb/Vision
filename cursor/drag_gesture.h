@@ -1,5 +1,7 @@
 #pragma once
-// Cursor mode dragging: pinch and hold to grab, move the hand to drag, open the fingers to drop.
+// Cursor mode dragging: a fist held still grabs, move the hand to drag, open the hand to drop.
+// (The shape is chosen by cursor_mode.h: a fist since 27 Dec 2026, a pinch before. "pinch" below
+// means "the grab shape".)
 //  - Pinch and keep it still for a moment (the same rule as point: at least 0.3 s, and until the
 //    fingertip has settled). Then the left button goes down: the thing under the cursor is grabbed.
 //  - Keep pinching and move the hand: the cursor moves like steering with point (joystick: further

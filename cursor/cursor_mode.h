@@ -1,12 +1,13 @@
 #pragma once
-// Cursor mode in the app: steer the mouse cursor with one finger, click with the OK sign, drag with
-// a held pinch.
+// Cursor mode in the app: steer the mouse cursor with one finger, click with the OK sign, drag by
+// grabbing (a held fist).
 //  - Steer: hold point still for a moment (anchor), move the fingertip away from that spot to move
 //    the cursor that way, faster the further out; let go of point to stop (finger_steer.h).
 //  - Click: let go of point and make the OK sign: one left click where the cursor is
 //    (click_gesture.h). Never while steering or dragging.
-//  - Drag: pinch and hold it still: the left button goes down; move the hand while pinching to drag;
-//    open the fingers to drop (drag_gesture.h).
+//  - Drag: make a fist and hold it still: the left button goes down; move the hand in the fist to drag;
+//    open the hand to drop (drag_gesture.h). It was a pinch until 27 Dec 2026 (a loose fist looked
+//    like a pinch); the fist is tracked by the middle finger's base, which does not move as it curls.
 //  - The cursor itself moves on its own thread, smoothly between camera frames (cursor_mover.h).
 // In dry run nothing moves, nothing is clicked and the button is never pressed; the ring still
 // shows what would happen. Measured with tools/cursor_check (results/cursor_runs.md). Header-only.
@@ -31,7 +32,7 @@ inline void sendLeftButton(bool down) {
 class CursorMode {
 public:
     struct Frame {
-        FingerSteer::Out steer;  // the movement shown: pointing, or the pinch while dragging
+        FingerSteer::Out steer;  // the movement shown: pointing, or the fist while dragging
         bool clicked = false;    // a click happened this frame (or would have, in dry run)
         bool dragging = false;   // the button is held (or would be, in dry run)
     };
@@ -62,7 +63,8 @@ public:
         const cv::Point2f tip = hand ? lm[8] : cv::Point2f(0, 0);
         const float palm = hand ? (float)cv::norm(lm[0] - lm[9]) : 0.f;
         const FingerSteer::Out point = steer_.update(t, hand && sym == Sym::I, tip, palm);
-        const DragGesture::Out drag = drag_.update(t, hand && sym == Sym::C, tip, palm);
+        const cv::Point2f grip = hand ? lm[9] : cv::Point2f(0, 0);  // middle finger base: steady in a fist
+        const DragGesture::Out drag = drag_.update(t, hand && sym == Sym::F, grip, palm);
         if (drag.down && live) { sendLeftButton(true); held_ = true; }
         if (drag.up) release();
         if (!live) release();  // switched to dry run in the middle of a drag

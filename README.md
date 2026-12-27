@@ -27,7 +27,7 @@ It asks for a mode: **Gestures only**, **Voice only**, or **Both**. Skip the que
 - It starts **live** (commands really run). Use `--dry-run`, or the LIVE button, to only show what would happen.
 - **Ctrl+Alt+Q** quits from anywhere; **Ctrl+Alt+M** mutes or unmutes the microphone from anywhere.
 - Vision answers out loud only when it needs you: a question before a risky command ("Lock computer?") or a short error ("Didn't catch that", "File not found"). Otherwise it beeps. `--quiet` switches to beeps only.
-- `--fast` makes whisper several times faster (about 0.3 s instead of 1.5-3 s per command) at some cost in reliability.
+- Whisper uses a short audio window by default (since 27 Dec 2026): about 1-1.4 s per command instead of 3-4.6 s, but whisper repeats the command more often ("vision, open notepad, vision, open notepad, ..."; the loop guard keeps one copy). `--no-fast` brings the full window back.
 - If [Ollama](https://ollama.com) is running, the local LLM fallback turns on by itself (see below). `--no-llm` turns it off.
 
 ## Voice commands
@@ -68,23 +68,21 @@ The phrases above run instantly. Anything else said after "Vision" goes to a sma
 
 ## Hand gestures
 
-Six shapes: **O** open palm, **F** fist, **P** peace sign, **I** pointing, **C** pinch, **K** OK sign.
+Five shapes: **O** open palm, **F** fist, **P** peace sign, **I** pointing, **K** OK sign. (A pinch was a sixth shape until 27 Dec 2026; it was dropped because a loose fist was often read as a pinch. The other shapes are told apart by which fingers are up, which is much sturdier.)
 
 - **Arm:** hold an open palm for 1 second. **Disarm:** hold a fist for 1 second.
 - Commands are two shapes in a row: hold a shape for 0.3 s to enter it, then a second one within 1.5 s. The one single-shape gesture is holding the OK sign, which turns on type mode (below).
+- Gestures are kept for what voice is bad at: quick repeats, things voice cannot do (Alt+Tab, back, refresh, Esc, unmuting the mic) and continuous control (scrolling, cursor). Next / previous track, volume up / down, show desktop and screenshot were removed: voice does them.
 
 | Sequence | Action | Sequence | Action |
 |---|---|---|---|
-| P then O | Play / pause | C then I | Next tab |
-| P then I | Next track | C then F | Previous tab |
-| P then F | Previous track | C then O | Alt+Tab |
-| P then C | Volume up | C then P | Back |
-| P then K | Volume down | C then K | Refresh |
-| O then K | Show desktop | O then I | Screenshot |
-| O then C | Esc | O then F | Mic mute on / off |
+| P then O | Play / pause | I then O | Alt+Tab |
+| P then I | Next tab | I then F | Back |
+| P then F | Previous tab | O then K | Esc |
+| P then K | Refresh | O then F | Mic mute on / off |
 | O then P | Scroll mode | I then P | Cursor mode |
 
-**Scroll mode:** point to scroll up, pinch to scroll down, open palm to leave.
+**Scroll mode:** point to scroll up, fist to scroll down, open palm to leave.
 
 ## Cursor mode: the finger as a mouse
 
@@ -92,6 +90,7 @@ Turn it on with **point then peace** (while armed), **"Vision, cursor on"** or t
 
 - **Steer:** make the point shape and hold it still for a moment. Where your fingertip is then becomes the anchor (a grey ring follows the cursor; it turns blue). Move your finger away from that spot and the cursor moves that way, faster the further you go, like a joystick. Small wobbles near the anchor do nothing.
 - **Stop:** let go of the point shape (or move back to the anchor). The cursor stops at once.
+- **Drag:** make a **fist** and hold it still for a moment: the left button goes down (grab). Move your hand in the fist to drag, like steering. Open your hand to drop.
 - **Click:** with the cursor stopped, make the **OK sign**: one left click. Open your hand before the next click. It never clicks while the cursor is moving. (Inside cursor mode the OK sign clicks; it starts type mode only outside it.)
 - In dry run the ring shows what would happen, but the cursor does not move and nothing is clicked.
 
@@ -104,7 +103,7 @@ In **Both** mode, hold the **OK sign** (while armed) and speak: Vision **types w
 - Whisper's own capitals and punctuation are kept ("Hello, how are you?"), and a space is added between pieces.
 - Say **"new line"** to press Enter (Vision never presses Enter otherwise, so nothing is run by accident in a terminal) and **"delete that"** to erase the last piece.
 - Nothing is typed while the PC is playing sound, so a video's voice cannot end up in your document. Silence that whisper turns into "Thank you." or "[BLANK_AUDIO]", and repetition loops, are skipped too.
-- The OK sign only types when it is held on its own; as the second shape of a sequence (peace then OK = volume down) it works as before.
+- The OK sign only types when it is held on its own; as the second shape of a sequence (peace then OK = refresh, open palm then OK = Esc) it works as before.
 
 ## How it avoids wrong commands
 
@@ -132,7 +131,7 @@ microphone -> speech detector -> whisper.cpp -> wake word -> guards -> command r
 | 3 | Same as 2, plus the command list given to whisper | **31/34 (91%)** | **0** | 3 | **0/12** |
 
 - **How much to trust these numbers.** The test set is small: 31 of 34 is consistent with a true rate anywhere from about 77% to 97%, and zero wrong commands in 34 trials only shows the rate is probably below 10%. One speaker; runs 2 and 3 were done in one session. A larger evaluation (more speakers, background audio, `--fast` vs normal) is planned.
-- **Speed.** Whisper takes about 1.3 s per command on its own, and 2-4 s while the hand models share the CPU. With `--fast` it takes about 0.2-0.5 s, but repetition loops become more common (they are caught by the loop guard).
+- **Speed.** Whisper takes about 1.3 s per command on its own, and 2-4 s while the hand models share the CPU. With the short window (now the default) it took 0.9-1.4 s in the 27 Dec 2026 run, but whisper repeated itself on 9 of 11 commands; the loop guard caught them, and 3 were lost because a repeat is judged strictly. Still to be tuned.
 - **Gestures.** Measured with `gesture_eval` (six shapes, straight / tilted / far): 88% of frames correct at first, with fists far away often read as a pinch. A new pinch rule chosen from measured hand distances raised it to **98.8%**, and fist-read-as-pinch from 36 of 150 frames to 0 (see `results/gesture_runs.md`).
 - **Hand tracking.** The slow palm detector now runs only when the hand is lost; in between, the hand is followed from the last frame's landmarks. Model time per frame went from about 88 ms to **16 ms**, with the detector running on 8% of frames. In that run (bright light and a mirror behind the hand) accuracy was 89%, lower than the 98.8% run, mostly a tilted fist drifting to "open palm" and rounds at about 120 cm (see `results/gesture_runs.md`).
 - **Cursor mode.** Measured with `cursor_check` on 1.5 cm dots: the first version crept when the finger was meant to be still (54% of frames), because the anchor was set while the finger was still rising into place; waiting until the fingertip settles fixed it (0%). Clicking (then with a pinch) hit **9 of 9** dots, 0.3 cm from the centre, with **0 accidental clicks** in 20 s of steering, but took about 10 s per click, mostly slow travel; a faster speed setting overshot and was rejected. The OK sign replaced the pinch afterwards. See `results/cursor_runs.md`.

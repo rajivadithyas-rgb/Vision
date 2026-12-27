@@ -93,7 +93,7 @@ void GesturePipeline::process(cv::Mat& frame, bool live, int speedSlider, bool p
         cv::putText(frame, "CURSOR MODE: point to steer, OK sign to click", {10, H - 20},
                     cv::FONT_HERSHEY_SIMPLEX, 0.6, {255, 155, 61}, 2);
     } else if (engine.scrollMode()) {
-        cv::putText(frame, "SCROLL MODE: point=up  pinch=down  open palm=exit", {10, H - 20},
+        cv::putText(frame, "SCROLL MODE: point=up  fist=down  open palm=exit", {10, H - 20},
                     cv::FONT_HERSHEY_SIMPLEX, 0.55, {0, 200, 255}, 2);
         if (engine.scrollDir() != 0)
             cv::putText(frame, engine.scrollDir() > 0 ? "SCROLL UP" : "SCROLL DOWN", {10, H - 80},

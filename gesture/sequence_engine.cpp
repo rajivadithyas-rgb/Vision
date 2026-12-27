@@ -57,22 +57,19 @@ SequenceEngine::SequenceEngine() {
     auto key = [this](const char* seq, const char* name, std::vector<WORD> keys) {
         table_[seq] = Act{name, [this, keys] { if (live_) sendCombo(keys); }};
     };
+    // 27 Dec 2026: pinch is no longer used (a loose fist was read as a pinch), and next / previous
+    // track, volume up / down, show desktop and screenshot were dropped: voice does them. Pinch's
+    // jobs moved to the shapes that are told apart by which fingers are up.
     // media
     key("PO", "Play / pause",     {VK_MEDIA_PLAY_PAUSE});
-    key("PI", "Next track",       {VK_MEDIA_NEXT_TRACK});
-    key("PF", "Previous track",   {VK_MEDIA_PREV_TRACK});
-    key("PC", "Volume up",        {VK_VOLUME_UP});
-    key("PK", "Volume down",      {VK_VOLUME_DOWN});
     // browser and windows
-    key("CI", "Next tab",         {VK_CONTROL, VK_NEXT});    // Ctrl+PageDown: always the tab to the right
-    key("CF", "Previous tab",     {VK_CONTROL, VK_PRIOR});   // Ctrl+PageUp: always the tab to the left
-    key("CO", "Alt+Tab",          {VK_MENU, VK_TAB});
-    key("CP", "Back",             {VK_MENU, VK_LEFT});
-    key("CK", "Refresh",          {VK_F5});
+    key("PI", "Next tab",         {VK_CONTROL, VK_NEXT});    // Ctrl+PageDown: always the tab to the right
+    key("PF", "Previous tab",     {VK_CONTROL, VK_PRIOR});   // Ctrl+PageUp: always the tab to the left
+    key("PK", "Refresh",          {VK_F5});
+    key("IO", "Alt+Tab",          {VK_MENU, VK_TAB});
+    key("IF", "Back",             {VK_MENU, VK_LEFT});
     // system
-    key("OK", "Show desktop",     {VK_LWIN, 'D'});
-    key("OI", "Screenshot",       {VK_LWIN, VK_SNAPSHOT});   // Win+PrtSc: whole screen, saved to Pictures\Screenshots
-    key("OC", "Esc",              {VK_ESCAPE});
+    key("OK", "Esc",              {VK_ESCAPE});
     // open palm then fist: microphone mute on/off for every app (the fist here never disarms,
     // because a sequence is already half-entered when it starts)
     table_["OF"] = Act{"Mic mute on/off", [this] {
@@ -120,7 +117,7 @@ void SequenceEngine::update(bool hasHand, Sym raw, float scrollRate, bool live) 
             holdDone_ = false;
             // a fist only disarms if it starts with no sequence half-entered
             holdValid_ = armed_ && !scrollMode_ && buf_.empty();
-            // an OK sign that completes a sequence (P-K, C-K, O-K) must not start typing
+            // an OK sign that completes a sequence (P-K, O-K) must not start typing
             typeValid_ = holdValid_;
         }
 
@@ -170,11 +167,12 @@ void SequenceEngine::update(bool hasHand, Sym raw, float scrollRate, bool live) 
         candProg_ = 0.f;
     }
 
-    // scroll mode: point = up, pinch = down (held, continuous). Leave with an open palm.
+    // scroll mode: point = up, fist = down (held, continuous). Leave with an open palm. (A fist never
+    // disarms in scroll mode.)
     scrollDir_ = 0;
     if (armed_ && scrollMode_) {
         if (stable_ == Sym::I) scrollDir_ = 1;
-        else if (stable_ == Sym::C) scrollDir_ = -1;
+        else if (stable_ == Sym::F) scrollDir_ = -1;
         if (scrollDir_ != 0) {
             acc_ += scrollDir_ * scrollRate * dt;
             const int ticks = (int)acc_;
