@@ -82,7 +82,7 @@ Five shapes: **O** open palm, **F** fist, **P** peace sign, **I** pointing, **K*
 | P then K | Refresh | O then F | Mic mute on / off |
 | O then P | Scroll mode | I then P | Cursor mode |
 
-**Scroll mode:** point to scroll up, fist to scroll down, open palm to leave.
+**Scroll mode:** point to scroll up, peace to scroll down, open palm to leave. (The peace that opens scroll mode does not scroll: change shape or lower your hand first.)
 
 ## Cursor mode: the finger as a mouse
 

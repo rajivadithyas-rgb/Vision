@@ -60,6 +60,7 @@ private:
     Sym stable_ = Sym::None, cand_ = Sym::None;
     bool latched_ = false, holdDone_ = false, holdValid_ = false;
     bool armed_ = false, scrollMode_ = false, live_ = false;
+    bool scrollHeldPeace_ = false;  // still holding the peace that opened scroll mode
     bool cursorRequest_ = false;
     bool typeValid_ = false, typing_ = false;  // OK sign began with no sequence half-entered
     int scrollDir_ = 0, holdKind_ = 0;

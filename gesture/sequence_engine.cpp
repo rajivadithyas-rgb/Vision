@@ -80,6 +80,7 @@ SequenceEngine::SequenceEngine() {
     }};
     table_["OP"] = Act{"Scroll mode", [this] {
         scrollMode_ = true;
+        scrollHeldPeace_ = true;  // the peace that opened scroll mode does not scroll until it is let go
         acc_ = 0.f;
     }};
     // point then peace: cursor mode (the app turns it on; the finger then steers the mouse cursor)
@@ -167,12 +168,14 @@ void SequenceEngine::update(bool hasHand, Sym raw, float scrollRate, bool live) 
         candProg_ = 0.f;
     }
 
-    // scroll mode: point = up, fist = down (held, continuous). Leave with an open palm. (A fist never
-    // disarms in scroll mode.)
+    // scroll mode: point = up, peace = down (held, continuous; the user's choice, 27 Dec 2026: they
+    // scroll down a lot). Leave with an open palm. The peace that opened scroll mode (open palm then
+    // peace) only scrolls after the hand has changed shape or left, or it would scroll at once.
     scrollDir_ = 0;
     if (armed_ && scrollMode_) {
+        if (stable_ != Sym::P) scrollHeldPeace_ = false;
         if (stable_ == Sym::I) scrollDir_ = 1;
-        else if (stable_ == Sym::F) scrollDir_ = -1;
+        else if (stable_ == Sym::P && !scrollHeldPeace_) scrollDir_ = -1;
         if (scrollDir_ != 0) {
             acc_ += scrollDir_ * scrollRate * dt;
             const int ticks = (int)acc_;

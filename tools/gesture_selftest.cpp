@@ -3,7 +3,8 @@
 // the engine times holds with the clock. Takes about 15 s.
 //   - the sequences of 27 Dec 2026 (pinch gone, its jobs moved to the other shapes)
 //   - a fist that ends a sequence does not disarm; an OK sign that ends one does not start typing
-//   - scroll mode: point = up, fist = down, open palm leaves; a fist never disarms there
+//   - scroll mode: point = up, peace = down (not the peace that opened it), open palm leaves;
+//     a fist never disarms there
 //   - a fist held on its own still disarms
 #include <chrono>
 #include <iostream>
@@ -62,13 +63,19 @@ int main() {
     check(!has(seq(Sym::O, Sym::I), "Screenshot"), "open palm then point: no screenshot any more");
     check(!has(seq(Sym::P, Sym::C), "Volume"), "peace then pinch: nothing");
 
-    // scroll mode
-    seq(Sym::O, Sym::P);
-    check(e.scrollMode(), "open palm then peace: scroll mode");
+    // scroll mode (peace = down: the user's choice)
+    show(Sym::O, 0.5);
+    show(Sym::P, 1.0);  // the peace that opens scroll mode, held on
+    check(e.scrollMode() && e.scrollDir() == 0, "open palm then peace held on: scroll mode, not scrolling yet");
+    show(Sym::None, 0.3);
+    show(Sym::P, 0.4);
+    check(e.scrollDir() == -1, "scroll mode, a new peace: down");
     show(Sym::I, 0.4);
     check(e.scrollDir() == 1, "scroll mode, point: up");
+    show(Sym::P, 0.4);
+    check(e.scrollDir() == -1, "scroll mode, point straight to peace: down");
     show(Sym::F, 1.5);
-    check(e.scrollDir() == -1 && e.armed(), "scroll mode, fist held 1.5 s: down, and still armed");
+    check(e.scrollDir() == 0 && e.armed() && e.scrollMode(), "scroll mode, fist held 1.5 s: no scroll, still armed");
     show(Sym::O, 0.5);
     check(!e.scrollMode(), "scroll mode, open palm: leaves");
     show(Sym::None, 0.3);
