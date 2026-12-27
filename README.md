@@ -28,6 +28,7 @@ It asks for a mode: **Gestures only**, **Voice only**, or **Both**. Skip the que
 - **Ctrl+Alt+Q** quits from anywhere; **Ctrl+Alt+M** mutes or unmutes the microphone from anywhere.
 - Vision answers out loud only when it needs you: a question before a risky command ("Lock computer?") or a short error ("Didn't catch that", "File not found"). Otherwise it beeps. `--quiet` switches to beeps only.
 - Whisper uses a short audio window by default (since 27 Dec 2026): about 1-1.4 s per command instead of 3-4.6 s, but whisper repeats the command more often ("vision, open notepad, vision, open notepad, ..."; the loop guard keeps one copy). `--no-fast` brings the full window back.
+- Scroll mode scrolls 4 wheel notches a second (it was 10: too fast). `--scroll-speed N` sets 1-20.
 - If [Ollama](https://ollama.com) is running, the local LLM fallback turns on by itself (see below). `--no-llm` turns it off.
 
 ## Voice commands

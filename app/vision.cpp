@@ -1,6 +1,6 @@
 // Vision: hand gestures and/or voice commands, with a small control panel on the side of the screen.
 //   vision [model] [--mode gestures|voice|both] [--dry-run] [--no-fast] [--no-prompt] [--quiet] [--vad X]
-//          [--threads N] [--log file] [--no-llm]
+//          [--threads N] [--log file] [--no-llm] [--scroll-speed N]
 // Without --mode it asks which mode to start. Starts LIVE (commands really run); --dry-run turns that off.
 // Voice: a sentence that matches none of the phrases goes to a local LLM (Ollama) if it is running; the
 // LLM may only pick Vision's own commands, and risky ones still need a "yes". --no-llm turns it off.
@@ -142,6 +142,7 @@ int main(int argc, char** argv) {
     cfg.model = std::string(MODEL_DIR) + "/ggml-base.en.bin";
     cfg.live = true;  // starts live; risky commands still ask for a spoken "yes"
     Mode mode = Mode::Quit;
+    int scrollSpeed = 4;  // scroll mode, wheel notches per second (1-20); was 10 until 27 Dec 2026: too fast
     int positional = 0;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -149,6 +150,7 @@ int main(int argc, char** argv) {
         else if (a == "--dry-run") cfg.live = false;
         else if (a == "--fast") cfg.fast = true;  // the default now; kept so old shortcuts still work
         else if (a == "--no-fast") cfg.fast = false;  // whisper's full window: slower, fewer repetition loops
+        else if (a == "--scroll-speed" && i + 1 < argc) scrollSpeed = std::clamp(std::atoi(argv[++i]), 1, 20);
         else if (a == "--no-prompt") cfg.prompt = false;
         else if (a == "--quiet") cfg.quiet = true;
         else if (a == "--no-llm") cfg.llm = false;
@@ -238,7 +240,7 @@ int main(int argc, char** argv) {
                 const bool slowDown = voice && (voice->busyTyping() || (voice->busy() && !cursor->on()));
                 const bool skip = slowDown && (++frameNo % 3 != 0);
                 if (!skip || small.empty()) {
-                    pipeline->process(frame, live, 50, cursor->on());  // cursor mode pauses the other gestures
+                    pipeline->process(frame, live, scrollSpeed * 5, cursor->on());  // speed value 5 = 1 notch/s; cursor mode pauses the other gestures
                     if (pipeline->takeCursorRequest()) cursor->setOn(true);  // point then peace
                     typing = voice && pipeline->engine().typing();
                     (busy ? busyMs : idleMs).push_back(pipeline->frameMs());
