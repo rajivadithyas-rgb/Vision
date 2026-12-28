@@ -31,6 +31,13 @@ public:
         float againSec = 0.4f;     // and the same direction this long
         float gapSec = 0.25f;      // a hand lost for longer than this starts over
         int minFrames = 4;         // frames with a hand in the swipe
+        // In poor light a fast hand blurs and the tracker loses it as soon as a swipe starts (camera run,
+        // 28 Dec 2026, 17:42: the hand vanished on every swipe and came back about 2 s later). So an open
+        // palm that was moving fast sideways and then vanished also counts, once it stays lost a moment.
+        bool vanish = false;  // off: it caught 3 of 10 in that run and added a wrong-way swipe in another (--vanish)
+        float vanishSpeed = 2.5f;    // palm sizes a second, sideways, over the last frames before it vanished
+        float vanishMove = 0.25f;    // and at least this far, in palm sizes
+        float vanishConfirm = 0.15f; // it must stay lost this long (a one-frame dropout is not a swipe)
         bool startOpen = true;     // the swipe must start on an open-palm frame (not a hand still changing shape)
     };
 
@@ -41,9 +48,12 @@ public:
     // in pixels. Returns the swipe that ended on this frame, if any.
     Dir update(double t, bool hasHand, Sym sym, float x, float y, float palm) {
         if (!hasHand || palm < 1.f) {
+            const Dir v = vanished(t);
             if (!hist_.empty() && t - hist_.back().t > p_.gapSec) hist_.clear();
-            return None;
+            return v;
         }
+        lostAt_ = -1.0;  // the hand is back
+        vanishDir_ = None;
         hist_.push_back({t, x, y, palm, sym == Sym::O});
         while (!hist_.empty() && t - hist_.front().t > p_.windowSec) hist_.pop_front();
         if ((int)hist_.size() < p_.minFrames) return None;
@@ -80,10 +90,46 @@ public:
         return None;
     }
 
-    void reset() { hist_.clear(); last_ = None; lastT_ = -1e9; }
+    void reset() { hist_.clear(); last_ = None; lastT_ = -1e9; lostAt_ = -1.0; vanishDir_ = None; }
     const Params& params() const { return p_; }
 
 private:
+    // the hand is not seen on this frame: was it a swipe that blurred away?
+    Dir vanished(double t) {
+        if (!p_.vanish) return None;
+        if (lostAt_ < 0) {  // just lost: look at how it was moving
+            lostAt_ = t;
+            vanishDir_ = None;
+            const size_t n = hist_.size();
+            if (n < 3) return None;
+            const Sample &a = hist_[n - 3], &b = hist_[n - 1];
+            if (t - b.t > 0.12 || b.t - a.t < 1e-3) return None;
+            if (!a.open || !hist_[n - 2].open || !b.open) return None;
+            const float palm = (a.palm + b.palm) * 0.5f, dx = b.x - a.x, dy = b.y - a.y;
+            if (std::fabs(dx) < p_.vanishMove * palm || std::fabs(dx) < p_.dominance * std::fabs(dy)) return None;
+            if (std::fabs(dx) / (float)(b.t - a.t) < p_.vanishSpeed * palm) return None;
+            vanishDir_ = dx > 0 ? Right : Left;
+            vanishX_ = b.x;
+            vanishStartX_ = a.x;
+            vanishPalm_ = palm;
+            return None;
+        }
+        if (vanishDir_ == None || t - lostAt_ < p_.vanishConfirm) return None;
+        const Dir d = vanishDir_;
+        vanishDir_ = None;  // once per loss
+        const double since = t - lastT_;
+        if (last_ != None && d != last_ && since < p_.returnSec &&
+            (float)d * (vanishX_ - lastStartX_) < p_.pastStart * vanishPalm_) return None;  // coming back
+        if (last_ != None && d == last_ && since < p_.againSec) return None;
+        last_ = d;
+        lastT_ = t;
+        lastStartX_ = vanishStartX_;
+        hist_.clear();
+        return d;
+    }
+    double lostAt_ = -1.0;
+    Dir vanishDir_ = None;
+    float vanishX_ = 0.f, vanishStartX_ = 0.f, vanishPalm_ = 0.f;
     struct Sample {
         double t;
         float x, y, palm;

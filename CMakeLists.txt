@@ -60,6 +60,13 @@ target_link_libraries(swipe_check PRIVATE gesture_lib)
 add_executable(swipe_selftest tools/swipe_selftest.cpp)
 target_link_libraries(swipe_selftest PRIVATE gesture_lib)
 
+# ---- three_check and three_selftest: redesign step 2, three fingers <-> fist (never press keys)
+add_executable(three_check tools/three_check.cpp)
+target_compile_definitions(three_check PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models" RESULTS_DIR="${CMAKE_SOURCE_DIR}/results")
+target_link_libraries(three_check PRIVATE gesture_lib)
+add_executable(three_selftest tools/three_selftest.cpp)
+target_link_libraries(three_selftest PRIVATE gesture_lib)
+
 add_executable(gesture main.cpp)
 target_compile_definitions(gesture PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models")
 target_link_libraries(gesture PRIVATE gesture_lib)

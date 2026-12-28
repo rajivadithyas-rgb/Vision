@@ -181,7 +181,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto num = [&] { return std::stof(argv[++i]); };
-        if (i + 1 >= argc && a != "--list" && a != "--any-start") { std::cerr << "missing value after " << a << "\n"; return 1; }
+        if (i + 1 >= argc && a != "--list" && a != "--any-start" && a != "--vanish") { std::cerr << "missing value after " << a << "\n"; return 1; }
         if (a == "--camera") camIndex = std::stoi(argv[++i]);
         else if (a == "--travel") p.travel = num();
         else if (a == "--window") p.windowSec = num();
@@ -190,6 +190,7 @@ int main(int argc, char** argv) {
         else if (a == "--straight") p.straight = num();
         else if (a == "--list") { g_list = true; continue; }
         else if (a == "--any-start") { p.startOpen = false; continue; }
+        else if (a == "--vanish") { p.vanish = true; continue; }
         else if (a == "--past") p.pastStart = num();
         else if (a == "--return") p.returnSec = num();
         else if (a == "--replay") replay = argv[++i];

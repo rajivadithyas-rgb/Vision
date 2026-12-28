@@ -101,8 +101,28 @@ Each step ends with something the user tries in the app. Riskiest first.
      to its own dated files.
    - **Decision (user, 28 Dec 2026): go.** The first run is good enough; swipes go ahead with the retuned
      rules (travel 1.8 palm sizes, 0.45 s, return rule, start on an open palm).
+   - **Light matters (third run, 17:42, round 1 only):** 0 of 10 caught, with the old rules too. The hand
+     vanished as each swipe started and came back about 2 s later: in dimmer evening light a fast hand blurs
+     and the tracker loses it. A "moving fast, then vanished" rule (`--vanish`) caught only 3 of 10 and added
+     a wrong-way swipe in another run, so it is off. Swipes need good light; tabs stay available by voice.
+     Ideas not tried: slower swipes with a longer window, a shorter camera exposure.
 2. **Three-finger shape and minimise / maximise** in the same tool: tell three fingers apart from open
    palm and peace, and catch the three → fist and fist → three changes. Measured the same way.
+   - **First run (28 Dec 2026, `results/three_check_2026-12-28_1803.md`):** the shape is solid: three
+     fingers held 99-100% (also tilted), open palm and peace never read as three fingers. Every change
+     was caught (20 of 20) and nothing fired in 30 s of everyday movement. But going straight back to
+     the starting shape between tries is itself the opposite change: 18 of those were caught too
+     (minimise, bring back, minimise, ...).
+   - A "fresh start" rule (`--fresh`: the first shape must not come straight from the second) stops that,
+     but this recording went straight back and forth, so it cannot show how well it works.
+   - **Decision (user, 28 Dec 2026): fresh start.** After a minimise, going straight back to three fingers
+     does nothing; open the palm or drop the hand between tries (a rest of 0.6 s without a clear shape
+     also starts fresh). Now the default; checked with a short rerun of the change rounds.
+   - **Rerun with fresh start (28 Dec 2026, 19:03, `results/three_check_2026-12-28_1903.md`):** every try
+     caught, 1 of the other kind in each round, nothing in 30 s of everyday movement. One stray came from
+     a hand closing through peace for 2 frames, so a shape now has to last 0.1 s to count (passed through
+     otherwise). Replayed (`..._1903_retuned.md`): every try caught (13 and 11: more tries than the 10
+     asked, by the recording), **none of the other kind, no false ones.** Go.
 3. **One "On" state**: pointer, OK click / drag, swipes, minimise / maximise and scroll mode together in the app; fist = Off
    everywhere. Gesture self-test updated.
 4. **Voice**: the new phrases, "stop", typing by voice.
