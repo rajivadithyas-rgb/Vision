@@ -9,12 +9,14 @@
 // always go to the window you were using (your browser, editor, ...). Its buttons:
 //   LIVE / DRY RUN   switch between really pressing keys and only showing what would happen
 //   MIC              mute / unmute the microphone for every app (same as Ctrl+Alt+M)
-//   CURSOR           cursor mode on / off (gestures and both modes)
+//   HAND ON / OFF    gestures On / Off (gestures and both modes)
 //   STOP             quit Vision (same as Ctrl+Alt+Q from anywhere)
 //
-// Cursor mode: the finger steers the mouse cursor and the OK sign clicks. Turn it on with point then
-// peace (while armed), "Vision, cursor on" or the CURSOR button; off with "Vision, cursor off" or the
-// button. While it is on, the other gestures are paused.
+// Gestures (redesign step 3, docs/INTERACTION_REDESIGN.md): Off at start-up. Hold an open palm 1 s, say
+// "Vision, cursor on" or press HAND to turn them On: point steers the cursor, a quick OK sign clicks, an
+// OK sign held still drags, open-palm swipes switch tabs, three fingers closed to a fist minimises and
+// the reverse brings the window back, open palm then peace is scroll mode. Hold a fist 1 s (or show no
+// hand for 10 s) for Off.
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -223,9 +225,9 @@ int main(int argc, char** argv) {
             if (clicked == kMic) sysaudio::toggleMicMuted(micMuted);
 
             // ---- cursor mode on / off: the button or a voice command
-            if (clicked == kCursor && cursor) cursor->setOn(!cursor->on());
-            if (const int req = actions::takeCursorRequest()) {
-                if (cursor) cursor->setOn(req == 1);
+            if (clicked == kCursor && pipeline) pipeline->setOn(!pipeline->control().on());
+            if (const int req = actions::takeCursorRequest()) {  // "cursor on / off": gestures On / Off
+                if (pipeline) pipeline->setOn(req == 1);
                 else std::cout << "Cursor mode needs the camera: start Vision in Gestures or Both mode.\n";
             }
 
@@ -240,9 +242,9 @@ int main(int argc, char** argv) {
                 const bool slowDown = voice && (voice->busyTyping() || (voice->busy() && !cursor->on()));
                 const bool skip = slowDown && (++frameNo % 3 != 0);
                 if (!skip || small.empty()) {
-                    pipeline->process(frame, live, scrollSpeed * 5, cursor->on());  // speed value 5 = 1 notch/s; cursor mode pauses the other gestures
-                    if (pipeline->takeCursorRequest()) cursor->setOn(true);  // point then peace
-                    typing = voice && pipeline->engine().typing();
+                    pipeline->process(frame, live, scrollSpeed * 5);  // speed value 5 = 1 notch/s
+                    cursor->setOn(pipeline->control().cursorAllowed());  // the pointer works whenever gestures are On
+                    typing = false;  // the OK sign only clicks now; typing by voice comes in redesign step 4
                     (busy ? busyMs : idleMs).push_back(pipeline->frameMs());
                     const CursorMode::Frame cf =
                         cursor->update(seconds(), pipeline->handFound(), pipeline->rawSym(), pipeline->landmarks(), live);
@@ -255,9 +257,9 @@ int main(int argc, char** argv) {
                     cv::rectangle(panel, {0, 0, panel.cols, 34}, cv::Scalar(0, 0, 200), cv::FILLED);
                     cv::putText(panel, std::string("TYPING: speak now") + (live ? "" : "  [dry run]"), {10, 24},
                                 cv::FONT_HERSHEY_SIMPLEX, 0.65, {255, 255, 255}, 2, cv::LINE_AA);
-                } else if (cursor->on()) {
+                } else if (pipeline->control().on()) {
                     cv::rectangle(panel, {0, 0, panel.cols, 34}, cv::Scalar(200, 120, 30), cv::FILLED);
-                    cv::putText(panel, std::string("CURSOR MODE") + (live ? "" : "  [dry run]"), {10, 24},
+                    cv::putText(panel, std::string(pipeline->control().scrollMode() ? "SCROLL MODE" : "GESTURES ON") + (live ? "" : "  [dry run]"), {10, 24},
                                 cv::FONT_HERSHEY_SIMPLEX, 0.65, {255, 255, 255}, 2, cv::LINE_AA);
                 }
             } else {
@@ -297,7 +299,7 @@ int main(int argc, char** argv) {
             drawButton(canvas, at(0), live ? "LIVE" : "DRY RUN", live ? cv::Scalar(40, 140, 40) : cv::Scalar(30, 130, 160), ts);
             drawButton(canvas, at(1), micMuted ? "MIC MUTED" : "MIC ON", micMuted ? cv::Scalar(30, 30, 180) : cv::Scalar(90, 90, 90), ts);
             if (cursor)
-                drawButton(canvas, at(2), cursor->on() ? "CURSOR ON" : "CURSOR", cursor->on() ? cv::Scalar(200, 120, 30) : cv::Scalar(90, 90, 90), ts);
+                drawButton(canvas, at(2), pipeline->control().on() ? "HAND ON" : "HAND OFF", pipeline->control().on() ? cv::Scalar(200, 120, 30) : cv::Scalar(90, 90, 90), ts);
             drawButton(canvas, at(nb - 1), "STOP", {40, 40, 200}, ts);
 
             cv::imshow(kPanel, canvas);

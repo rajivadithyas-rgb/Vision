@@ -1,13 +1,14 @@
 #pragma once
-// Cursor mode in the app: steer the mouse cursor with one finger, click with the OK sign, drag by
-// grabbing (a held fist).
+// The pointer in the app (whenever gestures are On, outside scroll mode): steer the mouse cursor
+// with one finger, click and drag with the OK sign.
 //  - Steer: hold point still for a moment (anchor), move the fingertip away from that spot to move
 //    the cursor that way, faster the further out; let go of point to stop (finger_steer.h).
-//  - Click: let go of point and make the OK sign: one left click where the cursor is
-//    (click_gesture.h). Never while steering or dragging.
-//  - Drag: make a fist and hold it still: the left button goes down; move the hand in the fist to drag;
-//    open the hand to drop (drag_gesture.h). It was a pinch until 27 Dec 2026 (a loose fist looked
-//    like a pinch); the fist is tracked by the middle finger's base, which does not move as it curls.
+//  - Click: let go of point and make a quick OK sign: one left click where the cursor is, when the
+//    sign is let go (ClickOnRelease in click_gesture.h). Never while steering or dragging.
+//  - Drag: make the OK sign and hold it still about half a second: the left button goes down; move
+//    the hand in the sign to drag; open the hand to drop (drag_gesture.h). It was a fist until
+//    28 Dec 2026 (a held fist now turns gestures Off), a pinch before 27 Dec. The sign is tracked by
+//    the middle finger's base, which is steady.
 //  - The cursor itself moves on its own thread, smoothly between camera frames (cursor_mover.h).
 // In dry run nothing moves, nothing is clicked and the button is never pressed; the ring still
 // shows what would happen. Measured with tools/cursor_check (results/cursor_runs.md). Header-only.
@@ -37,7 +38,14 @@ public:
         bool dragging = false;   // the button is held (or would be, in dry run)
     };
 
-    CursorMode(double screenW, int ringPx) : steer_(SteerParams{}, screenW), drag_(screenW), mover_(ringPx) {}
+    CursorMode(double screenW, int ringPx) : steer_(SteerParams{}, screenW), drag_(screenW, dragParams()), mover_(ringPx) {}
+
+    // a drag grabs only after the OK sign has been held still 0.5 s, so a quick OK sign is a click
+    static SteerParams dragParams() {
+        SteerParams p = DragGesture::params();
+        p.holdSec = 0.5;
+        return p;
+    }
     ~CursorMode() { setOn(false); }
 
     bool on() const { return on_; }
@@ -63,8 +71,9 @@ public:
         const cv::Point2f tip = hand ? lm[8] : cv::Point2f(0, 0);
         const float palm = hand ? (float)cv::norm(lm[0] - lm[9]) : 0.f;
         const FingerSteer::Out point = steer_.update(t, hand && sym == Sym::I, tip, palm);
-        const cv::Point2f grip = hand ? lm[9] : cv::Point2f(0, 0);  // middle finger base: steady in a fist
-        const DragGesture::Out drag = drag_.update(t, hand && sym == Sym::F, grip, palm);
+        const cv::Point2f grip = hand ? lm[9] : cv::Point2f(0, 0);  // middle finger base: steady
+        const bool ok = hand && sym == kClickShape;
+        const DragGesture::Out drag = drag_.update(t, ok, grip, palm);
         if (drag.down && live) { sendLeftButton(true); held_ = true; }
         if (drag.up) release();
         if (!live) release();  // switched to dry run in the middle of a drag
@@ -74,7 +83,7 @@ public:
         const bool moving = f.steer.state == FingerSteer::State::Steering;
         mover_.set(live ? f.steer.vel.x : 0.f, live ? f.steer.vel.y : 0.f,
                    moving ? CursorMover::Look::Steering : CursorMover::Look::Waiting);
-        if (click_.update(t, hand && sym == kClickShape, point.moving || drag.dragging)) {
+        if (click_.update(t, ok, point.moving, drag.dragging)) {
             f.clicked = true;
             ++clicks_;
             if (live) sendLeftClick();
@@ -104,7 +113,7 @@ private:
     }
 
     FingerSteer steer_;
-    ClickGesture click_;
+    ClickOnRelease click_;
     DragGesture drag_;
     CursorMover mover_;
     bool on_ = false, held_ = false;  // held_: the real button is down (sent by us)

@@ -125,6 +125,19 @@ Each step ends with something the user tries in the app. Riskiest first.
      asked, by the recording), **none of the other kind, no false ones.** Go.
 3. **One "On" state**: pointer, OK click / drag, swipes, minimise / maximise and scroll mode together in the app; fist = Off
    everywhere. Gesture self-test updated.
+   - **Built and tried (28 Dec 2026): the user found the gestures fine.** Scroll mode was not
+     obvious, so the On line on the camera picture now says "palm->peace=scroll" too. `gesture/hand_control.h` replaces the
+     two-shape codes in the app (`SequenceEngine` stays only for its old self-test until step 6).
+     `gesture/window_ops.h` minimises and brings back windows (newest first, up to 20 remembered).
+     `tools/hand_control_selftest`: 36 checks on made-up frames, all passing.
+   - **Drag moved to the OK sign, click on release** (the user's choice, 28 Dec 2026): a held fist now
+     means Off, so it can no longer grab. A quick OK sign (0.12–0.8 s) clicks when it is let go; an OK
+     sign held still 0.5 s grabs, moving drags, opening the hand drops. Clicks come about 0.1 s after
+     the sign is let go.
+   - A fist that starts within 0.8 s of three fingers was a minimise and never turns Off.
+   - Until step 4: "Vision, cursor on / off" and the panel's HAND button turn gestures On / Off; type
+     mode cannot be started (the OK sign only clicks); refresh, back, Alt+Tab and Esc are not
+     available (their voice phrases come in step 4; play / pause already has one); mic mute is Ctrl+Alt+M or the MIC button.
 4. **Voice**: the new phrases, "stop", typing by voice.
 5. **Panel**: no picker, Camera / Mic buttons, the state line.
 6. **Remove** the old codes; README, notes and the commands PDF updated; measurements written up.

@@ -66,6 +66,8 @@ target_compile_definitions(three_check PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/mo
 target_link_libraries(three_check PRIVATE gesture_lib)
 add_executable(three_selftest tools/three_selftest.cpp)
 target_link_libraries(three_selftest PRIVATE gesture_lib)
+add_executable(hand_control_selftest tools/hand_control_selftest.cpp)  # the On / Off hand control, on made-up frames
+target_link_libraries(hand_control_selftest PRIVATE gesture_lib)
 
 add_executable(gesture main.cpp)
 target_compile_definitions(gesture PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models")
