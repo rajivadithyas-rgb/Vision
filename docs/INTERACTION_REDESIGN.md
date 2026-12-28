@@ -1,0 +1,130 @@
+# Vision interaction redesign (draft, 28 Dec 2026)
+
+Status: **agreed plan, not built yet.** The decisions at the end were made by the user on 28 Dec 2026.
+
+## Why
+
+The controls grew one feature at a time. They work, but they do not feel like one system:
+
+- **Gestures are codes.** Peace then point = next tab, point then open palm = Alt+Tab, open palm then
+  OK = Esc. Nothing in the shape suggests the action, so they have to be memorised.
+- **Many hidden states.** Start-up choice (Gestures / Voice / Both), armed, scroll mode, cursor mode,
+  type mode, paused, mic muted, live / dry run.
+- **One shape, many meanings.** A fist disarms, scrolls down in scroll mode and drags in cursor mode.
+  The OK sign types, clicks, and is part of the Esc and refresh codes.
+- **A different exit for every mode.** Scroll mode: open palm. Cursor mode: voice or button. Type mode:
+  let go of the OK sign.
+- **Invisible timing.** 1 s to arm, 0.3 s per shape, 1.5 s before a code times out.
+
+## Principles
+
+1. **Voice names things, gestures move things.** Anything with a name (open, search, set volume, lock,
+   refresh) is said. Gestures are for what is continuous or spatial: pointing, scrolling, dragging,
+   and quick next / previous.
+2. **Movements, not codes.** A gesture should look like what it does.
+3. **One meaning per shape, everywhere.**
+4. **One way home.** The same gesture, or "Vision, stop", always returns to the normal state and ends
+   whatever is going on (typing, dragging, scrolling).
+5. **Few states, always visible.** The panel always shows the state and what each shape does in it.
+6. **Measured.** Every new gesture gets a check for how often it is recognised and how often it fires
+   by accident, like `gesture_eval` and `cursor_check` before.
+
+## The draft
+
+### States (only two for the hand)
+
+| State | How to get there | What the hand does |
+|---|---|---|
+| **Off** (normal) | start-up; **fist held 1 s**; "Vision, stop"; no hand seen for about 10 s | nothing: you use the laptop as usual. Voice works as always. |
+| **On** | **open palm held 1 s** (as today); "Vision, gestures on" | the gestures below |
+
+Typing is a third state, started and stopped by voice (see below), with the hand off while it runs.
+
+### Gestures while On
+
+| Gesture | Does | Replaces |
+|---|---|---|
+| **Open palm, swipe left / right** | previous / next tab | PF / PI codes |
+| **Point** | the cursor follows the finger (no separate cursor mode) | IP code, cursor mode |
+| **OK sign, quick** | click | OK click in cursor mode |
+| **OK sign, held and moved** | drag | fist drag |
+| **Three fingers, then close to a fist** | minimise the window in front | (new) |
+| **Fist, then open to three fingers** | bring back the window just minimised, maximised (otherwise maximise the window in front) | (new) |
+| **Open palm, then peace** (as today) | scroll mode: point = up, peace = down, open palm = leave | unchanged |
+| **Fist held 1 s** | Off (a fist that is part of three fingers → fist does not count) | disarm |
+
+Play / pause stays voice only (decided 28 Dec 2026).
+
+### Voice
+
+Unchanged: wake word, the phrase list, the local LLM for other wordings, a spoken "yes" for risky
+steps. Added, because the codes that did them go away:
+
+- "refresh", "go back", "go forward", "switch window" (Alt+Tab), "escape" / "cancel"
+- "gestures on" / "gestures off", "stop" (always back to Off, ends typing)
+- "start typing" / "stop typing" (type mode by voice instead of holding the OK sign)
+
+### Start-up and the panel
+
+- **No start-up mode picker.** Vision always starts with both camera and microphone available. The
+  panel gets **Camera on/off** and **Mic on/off** buttons, so switching needs no restart (this was asked
+  for on 26 Dec).
+- The panel's state line always reads one of: `Off`, `On: point = cursor · OK = click · swipe = tabs
+  · three→fist = minimise · fist = off`, `Scroll mode: point = up · peace = down · palm = leave`, `Typing (say "stop typing")`.
+
+### Removed
+
+All two-shape codes except scroll mode's (PO, PI, PF, PK, IO, IF, OK, OF, IP), cursor mode as a separate
+mode, the start-up picker, and type mode by holding the OK sign. Mic mute stays on Ctrl+Alt+M, the panel
+button and "Vision, mute mic".
+
+## How it gets built
+
+Each step ends with something the user tries in the app. Riskiest first.
+
+1. **Swipe prototype** (`swipe_check` tool, not in the app): detect open-palm swipes from the hand
+   position over time. Measure: swipes caught, and false swipes during ordinary hand movement and
+   pointing. Go / no-go for swipes.
+   - **First run (28 Dec 2026; its own files were overwritten by the second run, the retuned summary
+     `results/swipe_check_retuned.md` is what is left):** every swipe caught, but 5 returns were read
+     as swipes the other way (one hand left the view on a swipe and came back 1.1 s later, past the 1 s
+     limit), and 1 false swipe in 70 s of no-swipe movement. 31-38% of swipe-round frames had no hand
+     (blur, or the hand leaving the view).
+   - **Retuned on that recording** (`results/swipe_check_retuned.md`): a move back counts as a return
+     unless it ends a palm size past where the swipe started; a swipe must start on an open-palm frame.
+     Result: all swipes caught, none the wrong way, still 1 false swipe (a hand opening while it moved).
+     The rounds had 13 and 12 swipes by their steady rhythm, not 10. Tuned on one recording only, so a
+     second recording is the real check.
+   - **Second run (28 Dec 2026, 17:14): not usable.** The hand was seen in only 14-18% of the swipe-round
+     frames (82-86% without a hand), and the rounds were not followed (mostly an open palm while
+     "pointing around"). Kept as `results/swipe_check_2026-12-28_1714_unusable*`. Since then every run saves
+     to its own dated files.
+   - **Decision (user, 28 Dec 2026): go.** The first run is good enough; swipes go ahead with the retuned
+     rules (travel 1.8 palm sizes, 0.45 s, return rule, start on an open palm).
+2. **Three-finger shape and minimise / maximise** in the same tool: tell three fingers apart from open
+   palm and peace, and catch the three → fist and fist → three changes. Measured the same way.
+3. **One "On" state**: pointer, OK click / drag, swipes, minimise / maximise and scroll mode together in the app; fist = Off
+   everywhere. Gesture self-test updated.
+4. **Voice**: the new phrases, "stop", typing by voice.
+5. **Panel**: no picker, Camera / Mic buttons, the state line.
+6. **Remove** the old codes; README, notes and the commands PDF updated; measurements written up.
+
+## Decisions (user, 28 Dec 2026)
+
+1. **Swipes:** previous / next **tab** everywhere first. App-aware swipes (slides, tracks) may come later.
+2. **Typing:** **by voice**, "start typing" / "stop typing". The OK sign is only click.
+3. **Play / pause:** **voice only**. No palm-push gesture.
+4. **Auto-off:** **yes**, gestures go Off when no hand is seen for about 10 s.
+
+5. **Scroll mode stays as it is** (open palm then peace; point = up, peace = down, open palm = leave).
+   No peace-joystick scrolling. Inside scroll mode, point means up rather than cursor: the one place a
+   shape changes meaning, kept on purpose.
+6. **New: three fingers ↔ fist.** Closing three fingers into a fist minimises the window in front;
+   the reverse maximises. Needs a new "three fingers" shape (index, middle and ring up).
+
+7. **Fist → three fingers brings back the window that was just minimised** (restored and maximised).
+   With nothing minimised by Vision, it maximises the window in front. Vision remembers the last
+   few windows it minimised, so repeating it brings them back newest first.
+
+Still open:
+- Gaze / head pointing stays a stopped experiment (assumed yes).

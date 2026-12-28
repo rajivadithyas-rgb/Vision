@@ -53,6 +53,13 @@ target_link_libraries(gesture_selftest PRIVATE gesture_lib)
 add_executable(cursor_selftest tools/cursor_selftest.cpp)
 target_link_libraries(cursor_selftest PRIVATE gesture_lib gdi32 winmm)
 
+# ---- swipe_check and swipe_selftest: redesign step 1, open-palm swipes (never press keys)
+add_executable(swipe_check tools/swipe_check.cpp)
+target_compile_definitions(swipe_check PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models" RESULTS_DIR="${CMAKE_SOURCE_DIR}/results")
+target_link_libraries(swipe_check PRIVATE gesture_lib)
+add_executable(swipe_selftest tools/swipe_selftest.cpp)
+target_link_libraries(swipe_selftest PRIVATE gesture_lib)
+
 add_executable(gesture main.cpp)
 target_compile_definitions(gesture PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models")
 target_link_libraries(gesture PRIVATE gesture_lib)
