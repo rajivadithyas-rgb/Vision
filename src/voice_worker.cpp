@@ -158,6 +158,16 @@ VoiceStatus VoiceWorker::status() const {
     return st_;
 }
 
+// In type mode: is this utterance "stop typing" (with or without the wake word), or "Vision, stop"?
+bool isStopTyping(const std::string& text) {
+    std::string rest;
+    const bool wake = CommandRouter::splitWake(text, rest);
+    const std::string n = CommandRouter::normalize(wake ? rest : text);
+    for (const char* p : {"stop typing", "end typing", "stop type mode", "stop dictation"})
+        if (CommandRouter::similarity(n, p) >= 0.85f) return true;
+    return wake && n == "stop";  // a bare "stop" could be dictated; with "Vision" first it is the command
+}
+
 static std::string csvEscape(const std::string& s) {
     std::string o = "\"";
     for (char c : s) o += (c == '"') ? std::string("\"\"") : std::string(1, c);
@@ -271,16 +281,20 @@ void VoiceWorker::run() {
             const bool speaker = speakerActive(drainMs - chunkMs - uttMs - 300, drainMs);
             const long long speechEndMs = drainMs - UtteranceDetector::kHangoverMs;  // for timing rules
 
-            // ---- type mode: the OK sign was held while this was said -> type it, don't run it.
+            // ---- type mode (started by voice; or, the old way, the OK sign held while this was said): type it,
+            // don't run it.
             // No beeps or spoken replies here: they would cut into what you are dictating.
-            if (typeHeld(drainMs - chunkMs - uttMs - 300, drainMs)) {
+            if (actions::typingMode() || typeHeld(drainMs - chunkMs - uttMs - 300, drainMs)) {
                 auto show = [&](const std::string& outcome, const std::string& heard) {
                     std::lock_guard<std::mutex> lk(mu_);
                     ++st_.utterances;
                     if (!heard.empty()) st_.heard = heard;
                     st_.outcome = outcome;
                 };
-                if (session.paused() || speaker) {  // a video's voice must not end up in your document
+                // A video's voice must not end up in your document. In type mode started by voice it is
+                // still transcribed, but only to hear "stop typing".
+                const bool noTyping = session.paused() || speaker;
+                if (noTyping && !actions::typingMode()) {
                     const std::string why = session.paused() ? "Vision is paused" : "the PC was playing sound";
                     show("not typed: " + why, "");
                     logRow(nowMs(), SttResult{}, false, "type_skipped: " + why, speaker);
@@ -300,6 +314,22 @@ void VoiceWorker::run() {
                 busyTyping_ = false;
                 stt_.setFast(cfg_.fast);
                 stt_.setPrompt(cfg_.prompt ? commandPrompt_ : "");
+                // "stop typing" (or "Vision, stop") ends type mode instead of being typed
+                if (!res.timedOut && actions::typingMode() && isStopTyping(res.text)) {
+                    actions::setTypingMode(false);
+                    show("TYPING STOPPED", res.text);
+                    logRow(nowMs(), res, false, "type_stopped", speaker);
+                    cue(1320, 60);
+                    setPhase("listening");
+                    continue;
+                }
+                if (noTyping) {
+                    const std::string why = session.paused() ? "Vision is paused" : "the PC was playing sound";
+                    show("not typed: " + why, res.text);
+                    logRow(nowMs(), res, false, "type_skipped: " + why, speaker);
+                    setPhase("listening");
+                    continue;
+                }
                 const Dictation::Result d = res.timedOut ? Dictation::Result{Dictation::Kind::Skip, "", 0, "whisper timed out"}
                                                          : dictation.handle(res.text, res.confidence, res.noSpeechProb);
                 switch (d.kind) {

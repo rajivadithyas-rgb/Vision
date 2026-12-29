@@ -117,6 +117,8 @@ target_compile_definitions(llm_check PRIVATE TOOLS_DIR="${CMAKE_SOURCE_DIR}/tool
 target_link_libraries(llm_check PRIVATE stt)
 add_executable(voice_llm_selftest tools/voice_llm_selftest.cpp)  # the fallback's rules, with a fake LLM
 target_link_libraries(voice_llm_selftest PRIVATE stt)
+add_executable(voice_phrases_selftest tools/voice_phrases_selftest.cpp)  # the step 4 phrases and "stop typing"
+target_link_libraries(voice_phrases_selftest PRIVATE stt)
 
 add_executable(type_check tools/type_check.cpp)  # does type mode put the right characters on screen?
 target_link_libraries(type_check PRIVATE stt)

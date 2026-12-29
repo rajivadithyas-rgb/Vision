@@ -13,7 +13,7 @@
 //   STOP             quit Vision (same as Ctrl+Alt+Q from anywhere)
 //
 // Gestures (redesign step 3, docs/INTERACTION_REDESIGN.md): Off at start-up. Hold an open palm 1 s, say
-// "Vision, cursor on" or press HAND to turn them On: point steers the cursor, a quick OK sign clicks, an
+// "Vision, gestures on" or press HAND to turn them On: point steers the cursor, a quick OK sign clicks, an
 // OK sign held still drags, open-palm swipes switch tabs, three fingers closed to a fist minimises and
 // the reverse brings the window back, open palm then peace is scroll mode. Hold a fist 1 s (or show no
 // hand for 10 s) for Off.
@@ -124,6 +124,13 @@ static Mode pickMode() {
 
 // ---------------------------------------------------------------- side panel window
 // Always on top, never takes the keyboard focus, not in the taskbar, docked bottom-right.
+// a red band across the top: your words are being typed
+static void drawTypingBanner(cv::Mat& panel, bool live) {
+    cv::rectangle(panel, {0, 0, panel.cols, 34}, cv::Scalar(0, 0, 200), cv::FILLED);
+    cv::putText(panel, std::string("TYPING: say \"stop typing\" to end") + (live ? "" : "  [dry run]"), {10, 24},
+                cv::FONT_HERSHEY_SIMPLEX, 0.55, {255, 255, 255}, 2, cv::LINE_AA);
+}
+
 static void dockPanel() {
     HWND h = FindWindowA(nullptr, kPanel);
     if (!h) return;
@@ -231,6 +238,11 @@ int main(int argc, char** argv) {
                 else std::cout << "Cursor mode needs the camera: start Vision in Gestures or Both mode.\n";
             }
 
+            // ---- type mode, started and stopped by voice: gestures go Off while it runs
+            const bool wasTyping = typing;
+            typing = voice && actions::typingMode();
+            if (typing && !wasTyping && pipeline) pipeline->setOn(false);
+
             // ---- camera
             cv::Mat panel;
             if (useGestures) {
@@ -244,19 +256,15 @@ int main(int argc, char** argv) {
                 if (!skip || small.empty()) {
                     pipeline->process(frame, live, scrollSpeed * 5);  // speed value 5 = 1 notch/s
                     cursor->setOn(pipeline->control().cursorAllowed());  // the pointer works whenever gestures are On
-                    typing = false;  // the OK sign only clicks now; typing by voice comes in redesign step 4
                     (busy ? busyMs : idleMs).push_back(pipeline->frameMs());
                     const CursorMode::Frame cf =
                         cursor->update(seconds(), pipeline->handFound(), pipeline->rawSym(), pipeline->landmarks(), live);
                     cursor->draw(frame, cf);
                     cv::resize(frame, small, {kPanelW, frame.rows * kPanelW / frame.cols}, 0, 0, cv::INTER_AREA);
                 }
-                if (voice) voice->setTypeHold(typing);
                 panel = small.clone();
                 if (typing) {  // make it impossible to miss that your words are being typed
-                    cv::rectangle(panel, {0, 0, panel.cols, 34}, cv::Scalar(0, 0, 200), cv::FILLED);
-                    cv::putText(panel, std::string("TYPING: speak now") + (live ? "" : "  [dry run]"), {10, 24},
-                                cv::FONT_HERSHEY_SIMPLEX, 0.65, {255, 255, 255}, 2, cv::LINE_AA);
+                    drawTypingBanner(panel, live);
                 } else if (pipeline->control().on()) {
                     cv::rectangle(panel, {0, 0, panel.cols, 34}, cv::Scalar(200, 120, 30), cv::FILLED);
                     cv::putText(panel, std::string(pipeline->control().scrollMode() ? "SCROLL MODE" : "GESTURES ON") + (live ? "" : "  [dry run]"), {10, 24},
@@ -266,6 +274,7 @@ int main(int argc, char** argv) {
                 panel = cv::Mat(44, kPanelW, CV_8UC3, cv::Scalar(30, 30, 30));
                 cv::putText(panel, "VISION  (voice only)", {10, 28}, cv::FONT_HERSHEY_SIMPLEX, 0.6,
                             live ? cv::Scalar(0, 255, 0) : cv::Scalar(0, 255, 255), 1, cv::LINE_AA);
+                if (typing) drawTypingBanner(panel, live);
             }
 
             // ---- voice lines under it

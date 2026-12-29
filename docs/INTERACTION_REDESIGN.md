@@ -139,6 +139,16 @@ Each step ends with something the user tries in the app. Riskiest first.
      mode cannot be started (the OK sign only clicks); refresh, back, Alt+Tab and Esc are not
      available (their voice phrases come in step 4; play / pause already has one); mic mute is Ctrl+Alt+M or the MIC button.
 4. **Voice**: the new phrases, "stop", typing by voice.
+   - **Built and tried (29 Dec 2026): the user found it works.** New phrases (`src/default_commands.cpp`): refresh / reload,
+     go back / back, go forward / forward, switch window / alt tab, escape, gestures on / off (the old
+     "cursor on / off" kept), start typing, stop typing, stop. "Vision, stop" ends typing and turns
+     gestures Off (which also leaves scroll mode). "next page" / "previous page" were left out: too close
+     to next / previous tab.
+   - **Typing by voice:** after "Vision, start typing" everything said is typed, no wake word needed,
+     until "stop typing" (with or without "Vision") or "Vision, stop". A bare "stop" is typed, since it
+     could be dictation. Gestures go Off while typing. While the PC plays sound nothing is typed, but
+     "stop typing" is still heard.
+   - `tools/voice_phrases_selftest`: 37 checks, all passing; `voice_llm_selftest` still passes.
 5. **Panel**: no picker, Camera / Mic buttons, the state line.
 6. **Remove** the old codes; README, notes and the commands PDF updated; measurements written up.
 

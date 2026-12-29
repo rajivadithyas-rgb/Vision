@@ -303,4 +303,7 @@ namespace actions {
 static std::atomic<int> g_cursorRequest{0};
 void requestCursorMode(bool on) { g_cursorRequest = on ? 1 : 2; }
 int takeCursorRequest() { return g_cursorRequest.exchange(0); }
+static std::atomic<bool> g_typing{false};
+void setTypingMode(bool on) { g_typing = on; }
+bool typingMode() { return g_typing; }
 }  // namespace actions

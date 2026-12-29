@@ -24,4 +24,9 @@ void beep(int freqHz, int ms);  // audible cue; plays even in dry-run (it is fee
 // in dry run cursor mode shows what it would do but moves and clicks nothing).
 void requestCursorMode(bool on);
 int takeCursorRequest();  // 0 nothing asked, 1 on, 2 off (then cleared)
+
+// Type mode (redesign step 4): "start typing" turns it on, "stop typing" or "stop" off. While on, everything
+// said is typed into the window in front, not run. Works in dry run too (then nothing is typed).
+void setTypingMode(bool on);
+bool typingMode();
 }

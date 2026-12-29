@@ -25,6 +25,9 @@ struct VoiceStatus {
     std::string llm = "off";         // the local LLM fallback: "off", "starting", "ready", or why not
 };
 
+// In type mode: is this utterance "stop typing" (with or without the wake word), or "Vision, stop"?
+bool isStopTyping(const std::string& text);
+
 class VoiceWorker {
 public:
     struct Config {
