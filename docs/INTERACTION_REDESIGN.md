@@ -150,6 +150,17 @@ Each step ends with something the user tries in the app. Riskiest first.
      "stop typing" is still heard.
    - `tools/voice_phrases_selftest`: 37 checks, all passing; `voice_llm_selftest` still passes.
 5. **Panel**: no picker, Camera / Mic buttons, the state line.
+   - **Built and tried (29 Dec 2026): the user found it works.** `app/vision.cpp`: the start-up picker is gone; Vision starts
+     with camera and microphone on. `--mode voice` starts with the camera off, `--mode gestures` skips
+     the speech model (less memory), as before.
+   - Buttons: LIVE, MIC (mutes the mic for every app, as before), **CAM** (opens / closes the camera,
+     its light goes off; gestures go Off and the pointer is let go), HAND (gestures On / Off), STOP.
+     HAND or "Vision, gestures on" opens the camera if it is closed.
+   - A band across the top always shows the state: OFF (hold an open palm 1 s), GESTURES ON,
+     SCROLL MODE, TYPING (red) or CAMERA OFF. The hints for each state stay on the camera picture.
+   - The hand models are always loaded, so CAM works at once. If the camera stops sending pictures,
+     Vision carries on with voice and shows CAMERA OFF instead of quitting; no camera at start-up does
+     the same. The panel docks again when its height changes.
 6. **Remove** the old codes; README, notes and the commands PDF updated; measurements written up.
 
 ## Decisions (user, 28 Dec 2026)
