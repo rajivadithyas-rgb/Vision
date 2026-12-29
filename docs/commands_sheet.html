@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vision - gestures and commands</title>
+<!-- Source of docs/Vision_gestures_and_commands.pdf. To make the PDF again:
+     msedge --headless --print-to-pdf="docs\Vision_gestures_and_commands.pdf" --no-pdf-header-footer docs\commands_sheet.html -->
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10pt; color: #1c1f24; line-height: 1.38; margin: 0; }
+  h1 { font-size: 21pt; margin: 0 0 2pt 0; letter-spacing: -0.3pt; }
+  .sub { color: #5a6270; margin: 0 0 12pt 0; font-size: 10pt; }
+  h2 { font-size: 13pt; margin: 16pt 0 6pt 0; padding-bottom: 3pt; border-bottom: 2px solid #2f6fdf; color: #173a7a; break-after: avoid; }
+  h3 { font-size: 10.5pt; margin: 10pt 0 4pt 0; break-after: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 6pt 0; }
+  tr { break-inside: avoid; }
+  .keep { break-inside: avoid; }
+  th { text-align: left; background: #eef3fc; color: #173a7a; font-weight: 600; padding: 4pt 6pt; border-bottom: 1px solid #c9d6ee; }
+  td { padding: 3.5pt 6pt; border-bottom: 1px solid #e4e7ec; vertical-align: top; }
+  td.g { white-space: nowrap; font-weight: 600; }
+  .arrow { color: #2f6fdf; font-weight: 700; padding: 0 3pt; }
+  .note { background: #f6f7f9; border-left: 3px solid #9aa4b2; padding: 5pt 8pt; margin: 6pt 0; font-size: 9.3pt; color: #3a414c; break-inside: avoid; }
+  .warn { border-left-color: #d98b1c; background: #fdf6ec; }
+  .cols { display: flex; gap: 14pt; }
+  .cols > div { flex: 1; }
+  .shape { display: flex; gap: 8pt; flex-wrap: wrap; margin: 4pt 0 6pt 0; }
+  .shape div { flex: 1 1 30%; border: 1px solid #dfe3ea; border-radius: 6pt; padding: 5pt 7pt; break-inside: avoid; }
+  .shape b { display: block; font-size: 10pt; }
+  .shape span { color: #5a6270; font-size: 9pt; }
+  code, kbd { font-family: Consolas, monospace; font-size: 9pt; background: #f0f2f5; padding: 0 3pt; border-radius: 3pt; }
+  kbd { border: 1px solid #cfd4dc; }
+  .say { font-style: italic; color: #173a7a; }
+  .pb { break-before: page; }
+  footer { margin-top: 14pt; color: #8a919c; font-size: 8.5pt; text-align: center; }
+</style>
+</head>
+<body>
+
+<h1>Vision: gestures and commands</h1>
+<p class="sub">Offline, hands-free control of Windows with hand gestures and voice. What works today (29 December 2026).</p>
+
+<h2>1. Getting started</h2>
+<div class="cols keep">
+<div>
+<table>
+  <tr><th colspan="2">When Vision starts</th></tr>
+  <tr><td class="g">Camera and mic</td><td>both on; gestures start <b>Off</b></td></tr>
+  <tr><td class="g">Gestures On</td><td>hold an <b>open palm</b> 1 s, the HAND button, or <span class="say">"Vision, gestures on"</span></td></tr>
+  <tr><td class="g">Gestures Off</td><td>hold a <b>fist</b> 1 s, no hand for 10 s, or <span class="say">"Vision, stop"</span></td></tr>
+</table>
+<div class="note">The band at the top of the panel always shows the state: OFF, GESTURES ON, SCROLL MODE, TYPING or CAMERA OFF.</div>
+</div>
+<div>
+<table>
+  <tr><th colspan="2">Panel buttons and keys</th></tr>
+  <tr><td class="g">Live / Dry run</td><td>really act, or only show what would happen</td></tr>
+  <tr><td class="g">Mic · <kbd>Ctrl+Alt+M</kbd></td><td>mic off / on for every app</td></tr>
+  <tr><td class="g">Cam</td><td>camera off / on (its light goes off)</td></tr>
+  <tr><td class="g">Hand</td><td>gestures On / Off</td></tr>
+  <tr><td class="g">Stop · <kbd>Ctrl+Alt+Q</kbd></td><td>quit Vision</td></tr>
+</table>
+</div>
+</div>
+
+<h2>2. Hand shapes</h2>
+<div class="shape">
+  <div><b>Open palm</b><span>all fingers up</span></div>
+  <div><b>Fist</b><span>all fingers folded</span></div>
+  <div><b>Peace</b><span>index and middle up</span></div>
+  <div><b>Point</b><span>index up</span></div>
+  <div><b>OK sign</b><span>thumb and index touch, other three up</span></div>
+  <div><b>Three fingers</b><span>index, middle and ring up</span></div>
+</div>
+
+<h2>3. Gestures (while On)</h2>
+<table>
+  <tr><th style="width:38%">Gesture</th><th>Does</th></tr>
+  <tr><td class="g">Point, hold still, move</td><td>steer the mouse like a joystick: further from the start = faster</td></tr>
+  <tr><td class="g">OK sign, quick</td><td>left click, when you let go (cursor stopped)</td></tr>
+  <tr><td class="g">OK sign held still ½ s, move</td><td>drag; open the hand to drop</td></tr>
+  <tr><td class="g">Open palm, swipe right / left</td><td>next / previous tab</td></tr>
+  <tr><td class="g">Three fingers <span class="arrow">→</span> Fist</td><td>minimise the window in front</td></tr>
+  <tr><td class="g">Fist <span class="arrow">→</span> Three fingers</td><td>bring back the window just minimised, maximised (newest first); with none, maximise the window in front</td></tr>
+  <tr><td class="g">Open palm <span class="arrow">→</span> Peace</td><td>scroll mode (below)</td></tr>
+  <tr><td class="g">Fist held 1 s</td><td>gestures Off</td></tr>
+</table>
+
+<div class="cols keep">
+<div>
+<h3>Scroll mode</h3>
+<table>
+  <tr><td class="g">Point</td><td>scroll up (keep holding)</td></tr>
+  <tr><td class="g">Peace</td><td>scroll down (keep holding; the peace that opened scroll mode does not count)</td></tr>
+  <tr><td class="g">Open palm</td><td>leave scroll mode</td></tr>
+</table>
+</div>
+<div>
+<h3>Good to know</h3>
+<table>
+  <tr><td class="g">Minimise twice</td><td>open the palm or drop the hand between tries</td></tr>
+  <tr><td class="g">Three <span class="arrow">→</span> fist</td><td>never turns gestures Off</td></tr>
+  <tr><td class="g">Swipes</td><td>need good light; tabs also work by voice</td></tr>
+</table>
+</div>
+</div>
+
+<h2>4. Voice commands</h2>
+<p>Say <b>"Vision"</b> first, then the command, in one go or after the beep (Vision waits up to 8 s).</p>
+<table>
+  <tr><th style="width:24%">Group</th><th>Say (examples)</th></tr>
+  <tr><td class="g">Volume</td><td><span class="say">set volume to 30</span> (0-100, "thirty", "30 percent") · <span class="say">volume down</span> · <span class="say">quieter</span> · <span class="say">mute</span> / <span class="say">unmute</span></td></tr>
+  <tr><td class="g">Media</td><td><span class="say">play</span> · <span class="say">pause</span> · <span class="say">next song</span> · <span class="say">previous song</span></td></tr>
+  <tr><td class="g">Windows</td><td><span class="say">show desktop</span> · <span class="say">take a screenshot</span> (saved to Pictures\Screenshots) · <span class="say">switch window</span> (Alt+Tab) · <span class="say">escape</span></td></tr>
+  <tr><td class="g">Browser</td><td><span class="say">next tab</span> · <span class="say">previous tab</span> · <span class="say">close tab</span> · <span class="say">refresh</span> · <span class="say">go back</span> · <span class="say">go forward</span> · <span class="say">scroll up</span> · <span class="say">scroll down</span></td></tr>
+  <tr><td class="g">Apps</td><td><span class="say">open</span> / <span class="say">launch</span> / <span class="say">start</span> + Chrome, Edge, Firefox, VS Code, Notepad, Calculator, File Explorer, Settings, Task Manager</td></tr>
+  <tr><td class="g">Websites</td><td><span class="say">open YouTube</span> · <span class="say">open GitHub</span> · <span class="say">open Gmail</span></td></tr>
+  <tr><td class="g">Search</td><td><span class="say">search for …</span> · <span class="say">google …</span> · <span class="say">look up …</span> · <span class="say">search YouTube for …</span> · <span class="say">search GitHub for …</span> (in Firefox)</td></tr>
+  <tr><td class="g">Files</td><td><span class="say">open file …</span> · <span class="say">run program …</span> (Desktop, Documents, Downloads; programs ask for "yes")</td></tr>
+  <tr><td class="g">Microphone</td><td><span class="say">mute mic</span> (unmute with the MIC button or <kbd>Ctrl+Alt+M</kbd>)</td></tr>
+  <tr><td class="g">Gestures</td><td><span class="say">gestures on</span> · <span class="say">gestures off</span> (opens the camera if it is off)</td></tr>
+  <tr><td class="g">Typing</td><td><span class="say">start typing</span> · <span class="say">stop typing</span> (section 5)</td></tr>
+  <tr><td class="g">Lock</td><td><span class="say">lock computer</span> (asks for "yes"; then Vision closes: start it again after you unlock)</td></tr>
+  <tr><td class="g">Vision itself</td><td><span class="say">stop</span> (ends typing, gestures Off) · <span class="say">pause listening</span> · <span class="say">resume listening</span> (no "Vision" needed to resume)</td></tr>
+  <tr><td class="g">Answers</td><td><span class="say">yes</span> · <span class="say">no</span> (when Vision asks before a risky step)</td></tr>
+</table>
+
+<h3>Say it your own way: the local LLM</h3>
+<p>If the Ollama app is running, a sentence that matches no command goes to a local AI model on this laptop
+(qwen2.5-coder:7b). It may only choose Vision's own commands, and can chain them:</p>
+<table>
+  <tr><th style="width:50%">You say</th><th>Vision does</th></tr>
+  <tr><td class="say">Vision, I need to do some maths</td><td>Open Calculator</td></tr>
+  <tr><td class="say">Vision, make it a bit louder</td><td>Set volume a little higher</td></tr>
+  <tr><td class="say">Vision, go three tabs to the right</td><td>Next tab, 3 times</td></tr>
+  <tr><td class="say">Vision, what time is it</td><td>"Didn't catch that." (no such command)</td></tr>
+</table>
+<div class="note">The model loads in the background when Vision starts (the panel shows <i>local LLM loading…</i>). Risky steps still ask for a spoken "yes".</div>
+
+<h2>5. Type mode</h2>
+<table>
+  <tr><td class="g" style="width:30%"><span class="say">"Vision, start typing"</span></td><td>from now on your words are typed into the window you are using (pasted, so nothing gets mixed up), with no "Vision" needed; a red TYPING band shows; gestures go Off</td></tr>
+  <tr><td class="g"><span class="say">"stop typing"</span> · <span class="say">"Vision, stop"</span></td><td>ends type mode (a plain "stop" is typed, in case you are dictating it)</td></tr>
+  <tr><td class="g">"new line" / "next line"</td><td>presses Enter</td></tr>
+  <tr><td class="g">"delete that" / "delete this"</td><td>erases the last piece typed</td></tr>
+</table>
+<div class="note warn">In a chat app, "new line" presses Enter, which may send the message. Nothing is typed while the PC is playing sound, but "stop typing" still works then.</div>
+
+<h2>6. Starting options</h2>
+<table>
+  <tr><td class="g" style="width:24%"><code>--mode voice</code></td><td>start with the camera off (<code>--mode gestures</code>: no speech model, less memory)</td></tr>
+  <tr><td class="g"><code>--dry-run</code></td><td>start in dry run: nothing is pressed or opened</td></tr>
+  <tr><td class="g"><code>--no-llm</code></td><td>no local AI model</td></tr>
+  <tr><td class="g"><code>--no-fast</code></td><td>whisper's full window: slower commands, fewer repeats</td></tr>
+  <tr><td class="g"><code>--quiet</code></td><td>beeps only, no spoken replies</td></tr>
+  <tr><td class="g"><code>--scroll-speed 4</code></td><td>scroll mode speed, 1-20 notches a second (default 4); the app also has a slider</td></tr>
+</table>
+
+<footer>Vision · gestures and commands · 29 December 2026</footer>
+</body>
+</html>

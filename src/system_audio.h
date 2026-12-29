@@ -4,6 +4,7 @@
 
 namespace sysaudio {
 bool setSpeakerVolume(int percent);  // 0-100, the number the Windows volume slider shows; unmutes if > 0
+bool speakerVolume(int& percent, bool& muted);  // what the Windows volume slider shows now; false if unreadable
 bool setMicMuted(bool muted);        // default recording device, for every app
 bool micMuted(bool& muted);          // false if the state could not be read
 bool toggleMicMuted(bool& nowMuted); // flips it; nowMuted receives the new state

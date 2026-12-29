@@ -32,7 +32,9 @@ Sym classify(const std::array<int, 5>& f, const std::vector<cv::Point2f>& p,
         if (upMRP >= 2) return Sym::K;     // ok sign (unchanged rule)
         if (upMRP == 1) return Sym::None;  // ambiguous: ignore
     }
-    if (touching && upMRP == 0 && indexExt > kPinchIndexExt) return Sym::C;  // pinch, not a fist
+    // A pinch (not a fist: the index stays half-extended) is no longer a gesture (27 Dec 2026: it
+    // was too easily confused with a fist). It is still told apart, so it never counts as a fist.
+    if (touching && upMRP == 0 && indexExt > kPinchIndexExt) return Sym::None;
     if (f[1] && f[2] && f[3] && f[4]) return Sym::O;
     if (f[1] && f[2] && !f[3] && !f[4]) return Sym::P;
     if (f[1] && !f[2] && !f[3] && !f[4]) return Sym::I;

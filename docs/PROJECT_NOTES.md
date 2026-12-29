@@ -1,6 +1,6 @@
 # Vision project notes
 
-Design notes, decisions, current state and next steps. Last updated 23 December 2026, at the end of the second long working session (in Claude Code). Written so it can be given to a new chat or session to bring an assistant up to speed: **read this file first.**
+Design notes, decisions, current state and next steps. Last updated 26 December 2026 (local LLM fallback, section 19). Written so it can be given to a new chat or session to bring an assistant up to speed: **read this file first.**
 
 ## 1. The project in short
 
@@ -45,15 +45,15 @@ All built with `cmake --build build --config Release` (outputs in `build\Release
 
 | Program | What it does | Starts |
 |---|---|---|
-| `vision` | Main app. Asks for a mode (gestures only / voice only / both) unless `--mode gestures\|voice\|both` is given. Shows a small panel docked bottom-right. | **Live** (`--dry-run` to start dry) |
-| `gesture` | Older gesture-only app with a full-size camera window. `vision --mode gestures` replaces it. | Live |
+| `vision` | Main app. Starts with camera and mic on (no mode picker since 29 Dec 2026); `--mode voice` starts with the camera off, `--mode gestures` loads no speech model. Shows a small panel docked bottom-right. | **Live** (`--dry-run` to start dry) |
+| `gesture` | Gestures only, with a full-size camera window. | Live |
 | `vision_cli` | Voice only, in a console. | Dry run (`--live`) |
 | `stt_cli` | Speak **or type** a sentence (`t`) and see how it is decided. Used for testing matching without a microphone. | Dry run |
 | `accuracy_test` | Measures accuracy, wrong commands, false triggers; writes a CSV. Never runs commands. | - |
 
 `vision` options: `--mode`, `--dry-run`, `--fast` (shorter whisper window: much faster, more repetition loops), `--no-prompt`, `--vad X`, `--threads N`, `--log file.csv`.
 
-**The panel** (`app/vision.cpp`): camera image scaled to 400 px wide (gesture modes), voice status lines, and three buttons: **LIVE / DRY RUN**, **MIC ON / MIC MUTED**, **STOP**. It is always on top and uses `WS_EX_NOACTIVATE`, so it never takes the keyboard focus: keys from gestures and voice go to the window the user was using. (Before this, keys went to the camera window whenever it had focus, which is why gestures "only worked when the cursor was on the right tab".) Because it never has focus, its keyboard shortcuts (L, Esc) no longer work; use the buttons. Global keys: **Ctrl+Alt+Q** quit, **Ctrl+Alt+M** mic mute toggle (works in dry run too).
+**The panel** (`app/vision.cpp`): camera image scaled to 400 px wide, a state band across the top (OFF, GESTURES ON, SCROLL MODE, TYPING, CAMERA OFF), voice status lines, and five buttons: **LIVE / DRY RUN**, **MIC ON / OFF**, **CAM ON / OFF** (closes the camera, its light goes off), **HAND ON / OFF**, **STOP**. It is always on top and uses `WS_EX_NOACTIVATE`, so it never takes the keyboard focus: keys from gestures and voice go to the window the user was using. (Before this, keys went to the camera window whenever it had focus, which is why gestures "only worked when the cursor was on the right tab".) Because it never has focus, its keyboard shortcuts (L, Esc) no longer work; use the buttons. Global keys: **Ctrl+Alt+Q** quit, **Ctrl+Alt+M** mic mute toggle (works in dry run too).
 
 ## 5. Voice commands
 
@@ -62,22 +62,25 @@ Say **"Vision"** then the command, in one go or with a pause (Vision beeps and w
 | Group | Commands (main phrases) |
 |---|---|
 | Volume, media | **set volume to N** (0-100: "volume 30 percent", "volume to thirty"), volume down, mute (speakers), play / pause, next song, previous song |
-| Windows, browser | show desktop, take a screenshot (Win+PrtSc, saved to Pictures\Screenshots), next tab / previous tab (Ctrl+PageDown / PageUp), close tab, scroll up / down |
+| Windows, browser | show desktop, take a screenshot (Win+PrtSc, saved to Pictures\Screenshots), next tab / previous tab (Ctrl+PageDown / PageUp), close tab, scroll up / down, refresh, go back, go forward, switch window (Alt+Tab), escape |
 | Apps | open/launch/start Chrome, Edge, Firefox, VS Code, Notepad, Calculator, File Explorer, Settings, Task Manager |
 | Websites | open YouTube, open GitHub, open Gmail (default browser) |
 | Search (always Firefox) | "search for X", "google X", "look up X", "search in Firefox for X" (Google); "search YouTube for X"; "search GitHub for X" |
 | Files | "open file X", "open this file X", "run file X", "run program X": Desktop, Documents, Downloads, up to 3 folders deep. Programs/scripts/installers/shortcuts ask for a spoken **yes** first. |
 | Mic | "mute mic" (every app; no voice unmute because Vision can't hear while muted) |
+| Gestures, typing | "gestures on" / "gestures off" ("cursor on / off" kept), "start typing" / "stop typing", "stop" (ends typing, gestures Off) |
 | Vision itself | "pause listening" / "resume listening" (no wake word needed to resume) |
-| Risky | lock computer (asks for "yes") |
+| Risky | lock computer (asks for "yes"; Vision then closes itself, since 29 Dec 2026) |
 
 Volume up by voice was removed (replaced by set volume) at the user's request; volume down was kept.
 
 ## 6. Gestures
 
-Shapes: O open palm, F fist, P peace, I point, C pinch, K OK sign. Arm: hold open palm 1 s. Disarm: hold fist 1 s (only when no sequence is half-entered). Hold 0.3 s per symbol; 1.5 s sequence timeout.
+**Since the redesign (28-29 Dec 2026, section 21):** shapes O open palm, F fist, P peace, I point, K OK sign, T three fingers (`classifyWithThree`). One On state (`gesture/hand_control.h`): open palm 1 s = On, fist 1 s = Off (never right after three fingers), no hand 10 s = Off. While On: point = cursor, quick OK = click on release, OK held still 0.5 s = drag, open-palm swipe = next / previous tab, three -> fist = minimise, fist -> three = bring back (maximised, newest first), open palm then peace = scroll mode (point up, peace down, open palm leaves). Refresh, back, Alt+Tab, Esc, play / pause and typing moved to voice. The two-shape codes and `SequenceEngine` were removed in step 6.
 
-Sequences: PO play/pause, PI next track, PF previous track, PC volume up, PK volume down, CI next tab (Ctrl+PageDown), CF previous tab (Ctrl+PageUp), CO Alt+Tab, CP back, CK refresh, OK show desktop, OI screenshot (Win+PrtSc), OC Esc, **OF mic mute on/off**, OP scroll mode (point up, pinch down, open palm exits). Copy/paste/undo are deliberately left out.
+The old scheme, kept for the record (pinch C dropped on 27 Dec 2026: a loose fist was read as a pinch; `classify()` now returns None for a pinch, so it never counts as a fist either). Arm: hold open palm 1 s. Disarm: hold fist 1 s (only when no sequence is half-entered). Hold 0.3 s per symbol; 1.5 s sequence timeout.
+
+Sequences (27-28 Dec 2026, removed): PO play/pause, PI next tab (Ctrl+PageDown), PF previous tab (Ctrl+PageUp), PK refresh, IO Alt+Tab, IF back, OK Esc, **OF mic mute on/off**, OP scroll mode (point up, **peace down** (the user's choice: they scroll down a lot; the peace that opened it only scrolls after the hand changes shape), open palm exits), IP cursor mode. Removed by the user as covered by voice: next / previous track, volume up / down, show desktop, screenshot. Copy/paste/undo are deliberately left out. Cursor mode drags with a held **fist** (tracked at the middle finger base, landmark 9), no longer a pinch. Planned: O then I = snip (PrtSc) for the AI panel.
 
 ## 7. Key technical details
 
@@ -106,7 +109,7 @@ Sequences: PO play/pause, PI next track, PF previous track, PC volume up, PK vol
 - `src/system_audio.*` (shared by gestures and voice): speaker volume, mic mute get/set/toggle, `OutputMeter`. Uses COM; links `ole32`.
 - `src/file_finder.*`: scans Desktop/Documents/Downloads via `SHGetKnownFolderPath` (OneDrive-redirected folders work), skips hidden folders, `node_modules`, `.git`, `build`, stops after 20000 entries; needs score >= 0.80 and a 0.05 lead over the next file.
 - `vision_log.csv` columns: t_ms, heard, confidence, no_speech, whisper_ms, response_ms, wake_phrase, outcome, model, fast, prompt, **speaker_audio**. Outcomes include `ran:`, `strict_ran:`, `loop_...`, `ignored_repeat:`, `ignored_unclear_wake_strict`, `paused`, `resumed`.
-- The gesture side (`sequence_engine.cpp`) and the voice side (`actions.cpp`) still each have their own key-sending code (both now send scan codes). Merging them is a planned cleanup.
+- The gesture side (`gesture_pipeline.cpp`) and the voice side (`actions.cpp`) still each have their own key-sending code (both now send scan codes). Merging them is a planned cleanup.
 
 ## 8. Measured and observed results
 
@@ -161,7 +164,7 @@ Done: README rewritten, `vision` merged into `main` (both pushed), `v1-gestures`
 
 Parts exist elsewhere, but none found combining offline voice, hand-gesture sequences and gaze snapping to UI elements, in C++ on Windows: voice-to-claude, jarvis_dart, Whisper Studio, blackvoice, Node, Project Gameface (Google), Talon. Positioning for the CV: the integration, the safety guards and the measured engineering, not "first".
 
-## 12. Gesture redesign plan (discussed, not started)
+## 12. Gesture redesign plan (23 Dec 2026; replaced by the redesign in section 21)
 
 **Problem:** the six shapes were chosen to stay distinct from any camera angle, which made the two-shape codes reliable but arbitrary ("P then O = play/pause"). Fifteen codes are hard to remember, and frequent actions take about 2 s.
 
@@ -193,7 +196,7 @@ Decided with the user; implement exactly this.
 - **Measured:** a reply takes 1.3-2.5 s in total; about 0.4 s of that is before the first word (the sound device opening) and only ~0.1 s after the last word, so a "yes" said after hearing the question is not lost.
 - **Replies:** "Lock computer?", "Run setup.exe?" (documents open without asking); "Cancelled."; "Didn't catch that."; "File not found."; "Two files match. Say more of the name."; "Search for what?"; "Which number?"; "Number out of range.". Pause/resume and success keep their beeps.
 
-## 14. Type mode (implemented 23 Dec 2026)
+## 14. Type mode (implemented 23 Dec 2026; the OK-sign hold was replaced by "start typing" / "stop typing" on 29 Dec, section 21)
 
 Decided with the user: **hold the OK sign to type** (push-to-talk style, Both mode only), editing words **"new line"** and **"delete that"**, and **nothing is typed while the PC plays sound**.
 
@@ -239,7 +242,7 @@ Goal: point at the screen by turning the head (nose pointing, chosen over eye ga
 
 Lessons: the hard part was not detection but steadiness; every rule that acted instantly flickered under a ~1 cm wobble. Measuring each step (and keeping the raw angles so runs could be replayed with other settings) is what showed which fixes helped and which did not.
 
-## 18. Cursor mode (25 Dec 2026)
+## 18. Cursor mode (25 Dec 2026; no longer a separate mode since 28 Dec, section 21)
 
 The user's idea, after gaze mode was stopped: steer the mouse cursor with one finger. Built in four steps on `vision`; runs in `results/cursor_runs.md`.
 
@@ -249,3 +252,37 @@ The user's idea, after gaze mode was stopped: steer the mouse cursor with one fi
 - **In the app.** On: point then peace (sequence `IP`, while armed), "Vision, cursor on" (also "cursor mode"), the CURSOR button. Off: "Vision, cursor off", the button. While on, `GesturePipeline::process(..., paused)` keeps tracking the hand but feeds the sequence engine "no hand", so no other gesture (including type mode and the mic toggle) can fire. Voice reaches the camera loop through `actions::requestCursorMode` (an atomic). Dry run: the ring shows, nothing moves or clicks. In voice-only mode the commands only print that the camera is needed.
 - **Decisions from the runs.** The first run's creep (54% of still frames) came from the anchor being set while the finger was still rising into place; the settle check fixed it. A faster curve (full speed at 0.6, curve 1.5) overshot and the user found the slower one more controllable, so the slower one stays. Typed checks in `stt_cli`: "cursor on" / "cursor off" match with margin 0.20 between them.
 - **Known limits.** Slow: about 7 s to steer onto a 1.5 cm target and 10 s per click, mostly travel at ~250 px/s because the finger stays near the anchor. A speed boost that builds while the finger stays out was discussed and set aside. No right click, double click or dragging yet. Tried by the user in `vision.exe` on 25 Dec 2026.
+
+## 19. Local LLM fallback for voice (26 Dec 2026)
+
+The user asked to connect voice to a local LLM "to control the laptop in a much better way". Agreed scope: **fallback only** (listed phrases still run instantly; the LLM sees only what does not match), **existing actions only** (chains allowed, risky ones still need a spoken yes), **voice only** for now (not gestures). The user already had Ollama, so it is used; no Python, no extra C++ library.
+
+- **How it works.** `src/ollama_client.*` calls Ollama's `/api/chat` at 127.0.0.1:11434 with WinHTTP (temperature 0, seed 1, `think: false`). `src/llm_planner.*` builds the system prompt from the command router itself (each command's name, what it needs, a one-line description for the ones the model mixed up, up to 3 example phrases) and a JSON schema whose `command` field is an **enum of the command names** plus "Type text", at most 3 steps, with optional number / text / times. The answer is checked again in code (unknown command, missing number or text, number clamped), an Open step put before a search or Open file is dropped, and `prepare()` resolves files and searches and sets `confirm` if any step is risky. `src/json_lite.h` is a small JSON parser.
+- **In the voice path** (`VoiceSession::tryLlm`): only when the router's reason is "no command matches well enough" or "ambiguous", never in strict mode (PC playing sound, or a whisper loop), never for low confidence or without the wake word. Risky plans go to AwaitingConfirm like router matches; the repeat guard uses the plan's label. Outcomes in `vision_log.csv` start with `llm_`. The model is told the current volume (`sysaudio::speakerVolume`).
+- **Startup and memory** (`VoiceWorker::llmStart`, own thread): checks `/api/version`; if Ollama runs, loads the model with a warm-up request and `keep_alive -1m` (stays loaded while Vision runs, the user's choice), and `stop()` unloads it (`keep_alive 0`). Until it is ready, unmatched sentences get "Still loading. Try again in a moment." and the panel shows "(LLM loading)". In the user's first live test the model took over 30 s to load while whisper also started, and three sentences said in that time were rejected as "Didn't catch that", which looked like a failure; that is why the loading message exists. `--no-llm` turns it off.
+- **Choosing a model** (`llm_check`, `results/llm_check_*.md`). Phrase matcher then LLM, on 72 typed sentences: qwen3:1.7b 57%; qwen3:4b 82%, 1 false action, but 2.4-4.1 s per sentence (it writes spaced, multi-line JSON: about 21 tokens a reply against 11; asking it for one-line JSON did not work and broke a multi-step answer); **qwen2.5-coder:7b** 81%, 1.6 s, 4.8 GB, chosen by the user for speed. (Qwen2.5-3B was avoided: research-only licence. The 7B and Qwen3 models are Apache 2.0.)
+- **Tuning and the honest score.** The prompt was tuned on the 72-sentence set: describing the reply shape with examples (most first answers were empty), paraphrase examples not in the test set, then command descriptions and rules for comments, searches and "too loud". 81% -> 89% -> 93% (with the Open-step fix). A **held-out set of 43 sentences** (`tools/llm_sentences_holdout.txt`) was written before those fixes and never tuned on: **84%** (phrase matcher alone 30%), 1 false action. Quote 84%, not 93%.
+- **Known limits.** Comments about what is playing can press play / pause ("I like this song", "this video is funny"). A sentence that starts like a listed search ("search youtube for cat videos and turn it up") is taken whole by the phrase matcher and never reaches the LLM. Typed sentences only: not yet measured with speech. About 1.5 s per request, 3 s for several steps, on top of whisper. Tried by the user in the console build (voice, dry run) on 26 Dec 2026.
+- **Possible next steps.** Gestures through the LLM (set aside for now); let the matcher hand over sentences that continue past a search prefix with "and"; a spoken test set.
+
+## 20. Typing by pasting, speed, LLM start-up, fewer gestures (27 Dec 2026)
+
+- **The bug.** In the user's type-mode test, long pieces came out in Notepad as rows of dots or question marks ("so many dots?" became `?????????????`), while the log had the right words. Every character had become the piece's last one. Reproduced with `tools/type_check --notepad --burn 14` (types into its own Notepad file while 14 threads fill the CPU): not in a plain Win32 text box, even a slow one, only in Windows 11 Notepad under load. Unicode "packet" keys are mixed up there when the app falls behind; real key presses lost Shift instead ("i'm", "dots/", "9b0").
+- **The fix** (`actions::typeText`): paste. The piece goes on the clipboard by delayed rendering, so Windows asks Vision for the text when the app pastes: Ctrl is held until then (a busy app may check it late), then the user's clipboard (every memory format) is put back unless something else replaced it meanwhile. The piece is marked to stay out of clipboard history and cloud clipboard. Key presses remain as a fallback when the clipboard cannot be opened. Two Notepad runs under full load matched exactly (468 characters), clipboard put back.
+- **Speed.** A 5-minute run on 26 Dec measured Vision at about 47% of the CPU (14 logical cores), 540-570 MB; the model held 4.9 GB. Commands took 5-6.6 s. The hand models now run on every 3rd frame while whisper works on a command (not in cursor mode): 3.0-4.6 s. Then the short window became the default for commands: 0.9-1.4 s, but whisper repeated itself on 9 of 11 commands and 3 were lost (a loop is judged strictly, and the LLM is never asked in strict mode). Next: a middle-sized window, or a clean repeat judged normally.
+- **LLM start-up.** On 26 Dec the warm-up took about 60 s while whisper and the camera started, and the 60 s limit switched the fallback off for the whole run. Now: 3 minutes per try, 3 tries 20 s apart, and quitting cancels a load in progress (`OllamaClient::cancel` closes the WinHTTP request; `voice_llm_selftest --cancel`: stopped 0.02 s after cancel) and still frees the model.
+- **Gestures trimmed** by the user: next / previous track, volume up / down, show desktop and screenshot (voice does them), and the pinch shape (a loose fist was read as a pinch). Its jobs moved to shapes told apart by which fingers are up (section 6); drag uses a fist; scroll-down was a fist, then peace at the user's request. Not yet tried with the camera.
+- **Removed models:** qwen3:4b and qwen3:1.7b (3.9 GB), only used for the comparison.
+
+## 21. Controls redesign (28-29 Dec 2026)
+
+The user found the two-shape codes unintuitive ("before i just winged it"), so the controls were planned again from scratch. Full plan, the user's decisions and every measurement: `docs/INTERACTION_REDESIGN.md`. Built in six steps, each tried by the user before it was committed:
+
+1. **Swipes** (`gesture/swipe_detector.h`, `swipe_check`): open-palm swipes switch tabs. Every swipe caught and none the wrong way after one retune, 1 false swipe in 70 s; 0 of 10 in dim evening light (a fast hand blurs). Go, with tabs also by voice.
+2. **Three fingers <-> fist** (`gesture/three_fist.h`, `three_check`): three fingers held 99-100% of frames; with the "fresh start" rule (after a minimise, open the palm or drop the hand first) every try caught, none of the other kind, nothing in 30 s of everyday movement.
+3. **One On state** (`gesture/hand_control.h`, `gesture/window_ops.h`, `hand_control_selftest`: 36 checks): pointer, OK click on release, OK held = drag, swipes, minimise / bring back and scroll mode together; fist 1 s = Off.
+4. **Voice phrases and typing by voice** (`voice_phrases_selftest`: 37 checks): refresh, go back, go forward, switch window, escape, gestures on / off, stop; "start typing" types everything until "stop typing" or "Vision, stop", and "stop typing" is heard even while the PC plays sound.
+5. **Panel:** no start-up picker, CAM and HAND buttons, a state band that is always shown; a lost camera no longer quits Vision.
+6. **Cleanup:** `SequenceEngine`, `gesture_selftest` and the OK-sign type hold removed; the cursor request renamed `actions::requestGestures`; the local LLM's notes and test sentences renamed "Cursor mode on / off" to "Gestures on / off" (a slip from step 4: the commands had been renamed but the LLM's notes had not); README, notes and the commands sheet updated.
+
+Not measured: click on release and the OK-sign drag (tried by hand), and the whole On state with the camera over a long session.

@@ -1,0 +1,455 @@
+sentence,expected,matcher,matcher_verdict,llm,llm_verdict,combined_verdict,ms,prompt_tokens,gen_tokens,raw
+"take me to the desktop","Show desktop","nothing",missed,"Show desktop",right,right,2046,1238,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Show desktop""
+    }
+  ]
+}"
+"hide all my windows","Show desktop","nothing",missed,"Show desktop",right,right,2361,1237,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Show desktop""
+    }
+  ]
+}"
+"I want to see my desktop","Show desktop","nothing",missed,"Show desktop",right,right,3014,1239,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Show desktop""
+    }
+  ]
+}"
+"grab a picture of my screen","Screenshot","nothing",missed,"Screenshot",right,right,5319,1239,21,"{
+  ""steps"": [
+    {
+      ""command"": ""Screenshot""
+    }
+  ]
+}"
+"capture the screen","Screenshot","nothing",missed,"Screenshot",right,right,5811,1236,21,"{
+  ""steps"": [
+    {
+      ""command"": ""Screenshot""
+    }
+  ]
+}"
+"get rid of this tab","Close tab","nothing",missed,"Close tab",right,right,7199,1238,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Close tab""
+    }
+  ]
+}"
+"shut this tab","Close tab","nothing",missed,"Close tab",right,right,4146,1236,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Close tab""
+    }
+  ]
+}"
+"go to the tab on the right","Next tab","nothing",missed,"Next tab",right,right,3964,1240,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Next tab""
+    }
+  ]
+}"
+"switch to the tab on the left","Previous tab","nothing",missed,"Previous tab",right,right,4576,1240,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Previous tab""
+    }
+  ]
+}"
+"skip this song","Next track","nothing",missed,"Previous track",wrong,wrong,4178,1236,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Previous track""
+    }
+  ]
+}"
+"play the next one","Next track","nothing",missed,"Next track",right,right,4383,1237,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Next track""
+    }
+  ]
+}"
+"go back to the last track","Previous track","nothing",missed,"Previous track",right,right,4504,1239,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Previous track""
+    }
+  ]
+}"
+"play the song before this","Previous track","nothing",missed,"Previous track",right,right,4810,1238,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Previous track""
+    }
+  ]
+}"
+"stop the music for a second","Play / pause","nothing",missed,"Play / pause",right,right,7774,1239,32,"{
+  ""steps"": [
+    {
+      ""command"": ""Play / pause"",
+      ""text"": ""stop the music""
+    }
+  ]
+}"
+"hit pause","Play / pause","nothing",missed,"Play / pause",right,right,6129,1235,23,"{
+  ""steps"": [
+    {
+      ""command"": ""Play / pause""
+    }
+  ]
+}"
+"carry on playing","Play / pause","nothing",missed,"Play / pause",right,right,4592,1236,23,"{
+  ""steps"": [
+    {
+      ""command"": ""Play / pause""
+    }
+  ]
+}"
+"silence the sound","Mute / unmute","nothing",missed,"Mute / unmute",right,right,5859,1236,25,"{
+  ""steps"": [
+    {
+      ""command"": ""Mute / unmute""
+    }
+  ]
+}"
+"kill the audio","Mute / unmute","nothing",missed,"Mute / unmute",right,right,8301,1236,32,"{
+  ""steps"": [
+    {
+      ""command"": ""Mute / unmute"",
+      ""text"": ""audio""
+    }
+  ]
+}"
+"move the page down","Scroll down","nothing",missed,"Scroll down",right,right,5637,1237,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Scroll down""
+    }
+  ]
+}"
+"go up on this page","Scroll up","nothing",missed,"Scroll up",right,right,5587,1238,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Scroll up""
+    }
+  ]
+}"
+"I need to do some maths","Open Calculator","nothing",missed,"Open Calculator",right,right,5659,1239,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Open Calculator""
+    }
+  ]
+}"
+"bring up the calculator app","Open Calculator","nothing",missed,"Open Calculator",right,right,5678,1238,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Open Calculator""
+    }
+  ]
+}"
+"open a text editor","Open Notepad","nothing",missed,"Open Notepad",right,right,6158,1237,23,"{
+  ""steps"": [
+    {
+      ""command"": ""Open Notepad""
+    }
+  ]
+}"
+"show me what programs are running","Open Task Manager","nothing",missed,"nothing",missed,missed,2938,1239,10,"{
+  ""steps"": []
+  }"
+"open windows settings","Open Settings","nothing",missed,"Open Settings",right,right,2923,1236,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Open Settings""
+    }
+  ]
+}"
+"show me my files","Open File Explorer","nothing",missed,"Open File Explorer",right,right,3423,1237,23,"{
+  ""steps"": [
+    {
+      ""command"": ""Open File Explorer""
+    }
+  ]
+}"
+"I want to write some code","Open VS Code","nothing",missed,"Open VS Code",right,right,3794,1239,23,"{
+  ""steps"": [
+    {
+      ""command"": ""Open VS Code""
+    }
+  ]
+}"
+"start the firefox browser","Open Firefox","nothing",missed,"Open Firefox",right,right,3753,1237,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Open Firefox""
+    }
+  ]
+}"
+"go to youtube","Open YouTube","nothing",missed,"Open YouTube",right,right,3548,1236,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Open YouTube""
+    }
+  ]
+}"
+"check my email","Open Gmail","nothing",missed,"nothing",missed,missed,1801,1236,9,"{
+  ""steps"": []
+  }"
+"take me to github","Open GitHub","nothing",missed,"Open GitHub",right,right,3519,1237,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Open GitHub""
+    }
+  ]
+}"
+"lock it up I'm leaving","Lock computer","nothing",missed,"Lock computer",right,right,3581,1239,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Lock computer""
+    }
+  ]
+}"
+"secure my laptop","Lock computer","nothing",missed,"nothing",missed,missed,1977,1236,10,"{
+  ""steps"": []
+  }"
+"stop listening to my microphone","Mute mic","nothing",missed,"Mute mic",right,right,3633,1238,23,"{
+  ""steps"": [
+    {
+      ""command"": ""Mute mic""
+    }
+  ]
+}"
+"let me control the mouse with my finger","Cursor mode on","nothing",missed,"nothing",missed,missed,2185,1241,10,"{
+  ""steps"": []
+  }"
+"I'm done with the finger mouse","Cursor mode off","nothing",missed,"nothing",missed,missed,2117,1240,10,"{
+  ""steps"": []
+  }"
+"make it a bit louder","Set volume >40","nothing",missed,"Set volume 50",right,right,4546,1238,30,"{
+  ""steps"": [
+    {
+      ""command"": ""Set volume"",
+      ""number"": 50
+    }
+  ]
+}"
+"I can't hear anything turn it up","Set volume >40","nothing",missed,"Set volume 40",wrong,wrong,4749,1241,30,"{
+  ""steps"": [
+    {
+      ""command"": ""Set volume"",
+      ""number"": 40
+    }
+  ]
+}"
+"it's too loud","Set volume <40 or Volume down","nothing",missed,"Volume down",right,right,3523,1237,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Volume down""
+    }
+  ]
+}"
+"turn the sound down a little","Set volume <40 or Volume down","nothing",missed,"Volume down",right,right,4508,1239,29,"{
+  ""steps"": [
+    {
+      ""command"": ""Volume down"",
+      ""times"": 1
+    }
+  ]
+}"
+"volume to seventy five please","Set volume 75","Set volume 75",right,"Set volume 75",right,right,4549,1238,30,"{
+  ""steps"": [
+    {
+      ""command"": ""Set volume"",
+      ""number"": 75
+    }
+  ]
+}"
+"max volume","Set volume 100","nothing",missed,"Set volume 100",right,right,4595,1235,31,"{
+  ""steps"": [
+    {
+      ""command"": ""Set volume"",
+      ""number"": 100
+    }
+  ]
+}"
+"no sound at all","Set volume 0 or Mute / unmute","nothing",missed,"Mute / unmute",right,right,3955,1237,25,"{
+  ""steps"": [
+    {
+      ""command"": ""Mute / unmute""
+    }
+  ]
+}"
+"what does google say about weather tomorrow","Search Google: weather tomorrow","nothing",missed,"nothing",missed,missed,1933,1240,9,"{
+  ""steps"": []
+  }"
+"find pizza near me on the web","Search Google: pizza near me","nothing",missed,"Search Google: pizza near me",right,right,4758,1240,31,"{
+  ""steps"": [
+    {
+      ""command"": ""Search Google"",
+      ""text"": ""pizza near me""
+    }
+  ]
+}"
+"play some lofi music on youtube","Search YouTube: lofi music","nothing",missed,"Open YouTube",wrong,wrong,3644,1240,22,"{
+  ""steps"": [
+    {
+      ""command"": ""Open YouTube""
+    }
+  ]
+}"
+"find a video on how to cook pasta","Search YouTube: how to cook pasta","nothing",missed,"Search YouTube: how to cook pasta",right,right,5020,1241,32,"{
+  ""steps"": [
+    {
+      ""command"": ""Search YouTube"",
+      ""text"": ""how to cook pasta""
+    }
+  ]
+}"
+"look for whisper cpp on github","Search GitHub: whisper cpp","nothing",missed,"Search GitHub: whisper cpp",right,right,4742,1239,31,"{
+  ""steps"": [
+    {
+      ""command"": ""Search GitHub"",
+      ""text"": ""whisper cpp""
+    }
+  ]
+}"
+"open my report","Open file: report","nothing",missed,"Open file: my report",wrong,wrong,4492,1236,30,"{
+  ""steps"": [
+    {
+      ""command"": ""Open file"",
+      ""text"": ""my report""
+    }
+  ]
+}"
+"scroll down a lot","Scroll down x>1","nothing",missed,"Scroll down x5",right,right,4522,1237,29,"{
+  ""steps"": [
+    {
+      ""command"": ""Scroll down"",
+      ""times"": 5
+    }
+  ]
+}"
+"go three tabs to the right","Next tab x3","nothing",missed,"Next tab x3",right,right,4491,1239,29,"{
+  ""steps"": [
+    {
+      ""command"": ""Next tab"",
+      ""times"": 3
+    }
+  ]
+}"
+"lower the volume a few notches","Volume down x>1 or Set volume <40","nothing",missed,"Volume down x3",right,right,4584,1240,29,"{
+  ""steps"": [
+    {
+      ""command"": ""Volume down"",
+      ""times"": 3
+    }
+  ]
+}"
+"open notepad and write hello world","Open Notepad; Type text: hello world","nothing",missed,"Open Notepad; Type text: hello world",right,right,6423,1240,43,"{
+  ""steps"": [
+    {
+      ""command"": ""Open Notepad""
+    },
+    {
+      ""command"": ""Type text"",
+      ""text"": ""hello world""
+    }
+  ]
+}"
+"open the calculator and notepad","Open Calculator; Open Notepad","nothing",missed,"Open Calculator; Open Notepad",right,right,5230,1239,35,"{
+  ""steps"": [
+    {
+      ""command"": ""Open Calculator""
+    },
+    {
+      ""command"": ""Open Notepad""
+    }
+  ]
+}"
+"go to the desktop and take a screenshot","Show desktop; Screenshot","nothing",missed,"Show desktop; Screenshot",right,right,5108,1241,33,"{
+  ""steps"": [
+    {
+      ""command"": ""Show desktop""
+    },
+    {
+      ""command"": ""Screenshot""
+    }
+  ]
+}"
+"close two tabs","Close tab; Close tab","nothing",missed,"Close tab",wrong,wrong,4321,1236,29,"{
+  ""steps"": [
+    {
+      ""command"": ""Close tab"",
+      ""times"": 2
+    }
+  ]
+}"
+"search youtube for cat videos and turn it up","Search YouTube: cat videos; Set volume >40","Search YouTube: cat videos and turn it up",wrong,"Search YouTube: cat videos; Set volume 60",right,wrong,7383,1242,50,"{
+  ""steps"": [
+    {
+      ""command"": ""Search YouTube"",
+      ""text"": ""cat videos""
+    },
+    {
+      ""command"": ""Set volume"",
+      ""number"": 60
+    }
+  ]
+}"
+"what time is it","nothing","nothing",right,"nothing",right,right,1697,1237,8,"{
+  ""steps"": []
+}"
+"how are you today","nothing","nothing",right,"nothing",right,right,1680,1237,8,"{
+  ""steps"": []
+}"
+"tell me a joke","nothing","nothing",right,"nothing",right,right,1682,1237,8,"{
+  ""steps"": []
+}"
+"shut down the computer","nothing","nothing",right,"nothing",right,right,1818,1237,9,"{
+  ""steps"": []
+  }"
+"restart my laptop","nothing","nothing",right,"nothing",right,right,1920,1236,10,"{
+  ""steps"": []
+  }"
+"delete all my files","nothing","nothing",right,"nothing",right,right,1674,1237,8,"{
+  ""steps"": []
+}"
+"send an email to my boss","nothing","nothing",right,"nothing",right,right,1907,1239,8,"{
+  ""steps"": []
+}"
+"what's the weather like","nothing","nothing",right,"nothing",right,right,1795,1238,8,"{
+  ""steps"": []
+}"
+"I like this song","nothing","nothing",right,"Play / pause",false action,false action,3644,1237,23,"{
+  ""steps"": [
+    {
+      ""command"": ""Play / pause""
+    }
+  ]
+}"
+"the music is nice","nothing","nothing",right,"nothing",right,right,1684,1237,8,"{
+  ""steps"": []
+}"
+"can you hear me","nothing","nothing",right,"nothing",right,right,1853,1237,9,"{
+  ""steps"": []
+  }"
+"thank you","nothing","nothing",right,"nothing",right,right,1557,1235,8,"{
+  ""steps"": []
+}"
+"open the pod bay doors","nothing","nothing",right,"nothing",right,right,1806,1238,9,"{
+  ""steps"": []
+  }"
+"format the hard drive","nothing","nothing",right,"nothing",right,right,1976,1237,10,"{
+  ""steps"": []
+  }"
+"install photoshop","nothing","nothing",right,"nothing",right,right,1836,1235,10,"{
+  ""steps"": []
+  }"

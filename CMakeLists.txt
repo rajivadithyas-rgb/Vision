@@ -11,7 +11,6 @@ target_link_libraries(system_audio PUBLIC ole32)
 # ---- hand gesture module (hand_tracker.h is header-only)
 add_library(gesture_lib STATIC
     gesture/gestures.cpp
-    gesture/sequence_engine.cpp
     gesture/gesture_pipeline.cpp)
 target_include_directories(gesture_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(gesture_lib PUBLIC ${OpenCV_LIBS} user32 system_audio)
@@ -47,6 +46,26 @@ add_executable(cursor_check tools/cursor_check.cpp)
 target_compile_definitions(cursor_check PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models" RESULTS_DIR="${CMAKE_SOURCE_DIR}/results")
 target_link_libraries(cursor_check PRIVATE gesture_lib gdi32 winmm)
 
+# ---- cursor_selftest: cursor click and drag logic on made-up frames (no camera)
+add_executable(cursor_selftest tools/cursor_selftest.cpp)
+target_link_libraries(cursor_selftest PRIVATE gesture_lib gdi32 winmm)
+
+# ---- swipe_check and swipe_selftest: redesign step 1, open-palm swipes (never press keys)
+add_executable(swipe_check tools/swipe_check.cpp)
+target_compile_definitions(swipe_check PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models" RESULTS_DIR="${CMAKE_SOURCE_DIR}/results")
+target_link_libraries(swipe_check PRIVATE gesture_lib)
+add_executable(swipe_selftest tools/swipe_selftest.cpp)
+target_link_libraries(swipe_selftest PRIVATE gesture_lib)
+
+# ---- three_check and three_selftest: redesign step 2, three fingers <-> fist (never press keys)
+add_executable(three_check tools/three_check.cpp)
+target_compile_definitions(three_check PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models" RESULTS_DIR="${CMAKE_SOURCE_DIR}/results")
+target_link_libraries(three_check PRIVATE gesture_lib)
+add_executable(three_selftest tools/three_selftest.cpp)
+target_link_libraries(three_selftest PRIVATE gesture_lib)
+add_executable(hand_control_selftest tools/hand_control_selftest.cpp)  # the On / Off hand control, on made-up frames
+target_link_libraries(hand_control_selftest PRIVATE gesture_lib)
+
 add_executable(gesture main.cpp)
 target_compile_definitions(gesture PRIVATE MODEL_DIR="${CMAKE_SOURCE_DIR}/models")
 target_link_libraries(gesture PRIVATE gesture_lib)
@@ -74,9 +93,11 @@ add_library(stt STATIC
     src/voice_worker.cpp
     src/file_finder.cpp
     src/tts.cpp
-    src/dictation.cpp)
+    src/dictation.cpp
+    src/ollama_client.cpp
+    src/llm_planner.cpp)
 target_include_directories(stt PUBLIC src third_party)
-target_link_libraries(stt PUBLIC whisper user32 shell32 ole32 sapi system_audio)
+target_link_libraries(stt PUBLIC whisper user32 shell32 ole32 sapi system_audio winhttp)
 
 add_executable(stt_cli tools/stt_cli.cpp)
 target_link_libraries(stt_cli PRIVATE stt)
@@ -86,6 +107,18 @@ target_link_libraries(accuracy_test PRIVATE stt)
 
 add_executable(vision_cli tools/vision_cli.cpp)
 target_link_libraries(vision_cli PRIVATE stt)
+
+# local LLM fallback test (needs Ollama running)
+add_executable(llm_check tools/llm_check.cpp)
+target_compile_definitions(llm_check PRIVATE TOOLS_DIR="${CMAKE_SOURCE_DIR}/tools" RESULTS_DIR="${CMAKE_SOURCE_DIR}/results")
+target_link_libraries(llm_check PRIVATE stt)
+add_executable(voice_llm_selftest tools/voice_llm_selftest.cpp)  # the fallback's rules, with a fake LLM
+target_link_libraries(voice_llm_selftest PRIVATE stt)
+add_executable(voice_phrases_selftest tools/voice_phrases_selftest.cpp)  # the step 4 phrases and "stop typing"
+target_link_libraries(voice_phrases_selftest PRIVATE stt)
+
+add_executable(type_check tools/type_check.cpp)  # does type mode put the right characters on screen?
+target_link_libraries(type_check PRIVATE stt)
 
 # ---- Vision: gestures + voice in one program
 add_executable(vision app/vision.cpp)

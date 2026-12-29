@@ -103,16 +103,34 @@ void registerDefaultCommands(CommandRouter& r) {
     app("Open Gmail",         {"gmail", "g mail", "my email", "my mail"}, "https://mail.google.com");
 
     // microphone, for every app. There is no "unmute mic" by voice: Vision can't hear you while it
-    // is muted. Unmute with Ctrl+Alt+M or the open palm -> fist gesture.
+    // is muted. Unmute with Ctrl+Alt+M or the MIC button.
     r.add({"Mute mic", {"mute mic", "mute microphone", "mute my mic", "mute my microphone",
                         "turn off mic", "turn off microphone", "mic off", "microphone off"},
            [] { actions::muteMic(); }, false});
 
-    // cursor mode: the finger steers the mouse cursor, the OK sign clicks (needs the camera)
-    r.add({"Cursor mode on", {"cursor on", "cursor mode on", "cursor mode", "start cursor mode", "turn on cursor mode"},
-           [] { actions::requestCursorMode(true); }, false});
-    r.add({"Cursor mode off", {"cursor off", "cursor mode off", "stop cursor mode", "turn off cursor mode", "exit cursor mode"},
-           [] { actions::requestCursorMode(false); }, false});
+    // browser and windows (redesign step 4, 28 Dec 2026: these were two-shape gesture codes)
+    key("Refresh",         {"refresh", "reload", "refresh page", "reload page", "refresh the page"}, {VK_F5});
+    key("Go back",         {"go back", "back", "go to previous page"}, {VK_MENU, VK_LEFT});
+    key("Go forward",      {"go forward", "forward", "go to next page"}, {VK_MENU, VK_RIGHT});
+    key("Switch window",   {"switch window", "switch windows", "alt tab", "other window", "last window"}, {VK_MENU, VK_TAB});
+    key("Escape",          {"escape", "press escape", "close menu", "close the menu"}, {VK_ESCAPE});
+
+    // gestures On / Off (needs the camera). "cursor on / off" is the old name, kept.
+    r.add({"Gestures on", {"gestures on", "gesture on", "turn on gestures", "start gestures", "hand on",
+                           "cursor on", "cursor mode on"},
+           [] { actions::requestGestures(true); }, false});
+    r.add({"Gestures off", {"gestures off", "gesture off", "turn off gestures", "stop gestures", "hand off",
+                            "cursor off", "cursor mode off"},
+           [] { actions::requestGestures(false); }, false});
+
+    // type mode: everything said is typed until "stop typing" (or "stop"); gestures go Off meanwhile
+    r.add({"Start typing", {"start typing", "type mode", "start type mode", "begin typing", "dictate", "start dictation"},
+           [] { actions::setTypingMode(true); }, false});
+    r.add({"Stop typing", {"stop typing", "end typing", "stop type mode", "stop dictation"},
+           [] { actions::setTypingMode(false); }, false});
+    // "Vision, stop": back to normal from anything (gestures Off, typing ended, scroll mode left)
+    r.add({"Stop", {"stop", "stop everything", "cancel everything"},
+           [] { actions::setTypingMode(false); actions::requestGestures(false); }, false});
 
     // risky: asks y/n first
     r.add({"Lock computer", {"lock computer", "log computer", "lock screen", "lock my computer"},

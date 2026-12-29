@@ -44,14 +44,58 @@ bool VoiceWorker::start(std::string& error) {
         st_.phase = "calibrating: stay quiet for 2 s";
     }
     meterTh_ = std::thread([this] { meterLoop(); });
+    if (cfg_.llm) {
+        llmLoading_ = true;
+        llmTh_ = std::thread([this] { llmStart(); llmLoading_ = false; });
+    }
     th_ = std::thread([this] { run(); });
     return true;
+}
+
+// Voice works the whole time: until the model is ready, unmatched sentences are rejected as before.
+void VoiceWorker::llmStart() {
+    auto set = [&](const std::string& s) { std::lock_guard<std::mutex> lk(mu_); st_.llm = s; };
+    set("starting");
+    if (llmClient_.version().empty()) { set("off (Ollama is not running)"); return; }
+    auto planner = std::make_unique<LlmPlanner>(router_, cfg_.llmModel, llmClient_);
+    planner->keepAlive = "-1m";  // stays loaded while Vision runs; stop() frees it
+    // Loading competes with whisper and the camera for the CPU: on 26 Dec 2026 it took about 60 s
+    // and the old 60 s limit switched the fallback off for the whole session. So: up to 3 minutes
+    // per try, and 3 tries 20 s apart. Quitting Vision cancels a try (stop() -> llmClient_.cancel()).
+    planner->timeoutMs = 180000;
+    llmTried_ = true;
+    std::string why;
+    for (int attempt = 1; attempt <= 3 && !quit_; ++attempt) {
+        set("loading " + cfg_.llmModel + (attempt > 1 ? " (try " + std::to_string(attempt) + " of 3)" : "") + "...");
+        const Plan warm = planner->plan("hello");  // loads the model
+        if (warm.reply.ok) {
+            planner->timeoutMs = 60000;  // normal requests
+            llm_ = std::move(planner);
+            llmReady_ = true;
+            set("ready: " + cfg_.llmModel);
+            return;
+        }
+        why = warm.reply.error;
+        if (quit_ || why == "cancelled") return;
+        if (attempt < 3) {
+            set("loading failed (" + why + "), trying again in 20 s");
+            for (int i = 0; i < 200 && !quit_; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+    set("off (" + why + ")");
 }
 
 void VoiceWorker::stop() {
     quit_ = true;
     if (th_.joinable()) th_.join();
     if (meterTh_.joinable()) meterTh_.join();
+    llmClient_.cancel();                   // ends a model load still in progress at once
+    if (llmTh_.joinable()) llmTh_.join();
+    llmReady_ = false;
+    if (llmTried_) {
+        OllamaClient().unload(cfg_.llmModel);  // give the memory back (a fresh client: this one is cancelled)
+        llmTried_ = false;
+    }
     mic_.stop();
 }
 
@@ -86,24 +130,6 @@ bool VoiceWorker::speakerActive(long long fromMs, long long toMs) const {
 }
 
 
-void VoiceWorker::setTypeHold(bool held) {
-    const long long t = nowMs();
-    std::lock_guard<std::mutex> lk(meterMu_);
-    const bool open = !typeHolds_.empty() && typeHolds_.back().second < 0;
-    if (held && !open) {
-        typeHolds_.emplace_back(t, -1);
-        while (typeHolds_.size() > 16) typeHolds_.pop_front();
-    } else if (!held && open) {
-        typeHolds_.back().second = t;
-    }
-}
-
-bool VoiceWorker::typeHeld(long long fromMs, long long toMs) const {
-    std::lock_guard<std::mutex> lk(meterMu_);
-    for (const auto& [a, b] : typeHolds_)
-        if (a <= toMs && (b < 0 || b >= fromMs)) return true;  // overlaps the utterance at all
-    return false;
-}
 void VoiceWorker::setLive(bool live) {
     live_ = live;
     actions::setLive(live);
@@ -112,6 +138,16 @@ void VoiceWorker::setLive(bool live) {
 VoiceStatus VoiceWorker::status() const {
     std::lock_guard<std::mutex> lk(mu_);
     return st_;
+}
+
+// In type mode: is this utterance "stop typing" (with or without the wake word), or "Vision, stop"?
+bool isStopTyping(const std::string& text) {
+    std::string rest;
+    const bool wake = CommandRouter::splitWake(text, rest);
+    const std::string n = CommandRouter::normalize(wake ? rest : text);
+    for (const char* p : {"stop typing", "end typing", "stop type mode", "stop dictation"})
+        if (CommandRouter::similarity(n, p) >= 0.85f) return true;
+    return wake && n == "stop";  // a bare "stop" could be dictated; with "Vision" first it is the command
 }
 
 static std::string csvEscape(const std::string& s) {
@@ -166,6 +202,17 @@ void VoiceWorker::run() {
         { std::lock_guard<std::mutex> lk(mu_); ++st_.wakes; }
         cue(880, 70);
     };
+    auto askLlm = [&](const std::string& heard) {
+        std::string context;
+        int vol = 0;
+        bool muted = false;
+        if (sysaudio::speakerVolume(vol, muted))
+            context = "Current volume: " + std::to_string(vol) + "%" + (muted ? " (muted)" : "") + ".";
+        Plan p = llm_->plan(heard, context);
+        if (p.ok) llm_->prepare(p);  // looks up files and searches; may turn p.ok off
+        return p;
+    };
+    session.onThinking = [&] { std::lock_guard<std::mutex> lk(mu_); st_.phase = "thinking (local LLM)..."; };
     int result = 0;  // this utterance: 0 nothing, 1 ran, -1 rejected or cancelled
     session.onResult = [&](bool ok) {
         if (ok) { std::lock_guard<std::mutex> lk(mu_); ++st_.ran; }
@@ -216,22 +263,18 @@ void VoiceWorker::run() {
             const bool speaker = speakerActive(drainMs - chunkMs - uttMs - 300, drainMs);
             const long long speechEndMs = drainMs - UtteranceDetector::kHangoverMs;  // for timing rules
 
-            // ---- type mode: the OK sign was held while this was said -> type it, don't run it.
+            // ---- type mode (started and stopped by voice): type it, don't run it.
             // No beeps or spoken replies here: they would cut into what you are dictating.
-            if (typeHeld(drainMs - chunkMs - uttMs - 300, drainMs)) {
+            if (actions::typingMode()) {
                 auto show = [&](const std::string& outcome, const std::string& heard) {
                     std::lock_guard<std::mutex> lk(mu_);
                     ++st_.utterances;
                     if (!heard.empty()) st_.heard = heard;
                     st_.outcome = outcome;
                 };
-                if (session.paused() || speaker) {  // a video's voice must not end up in your document
-                    const std::string why = session.paused() ? "Vision is paused" : "the PC was playing sound";
-                    show("not typed: " + why, "");
-                    logRow(nowMs(), SttResult{}, false, "type_skipped: " + why, speaker);
-                    setPhase(session.paused() ? "paused (say \"resume listening\")" : "listening");
-                    continue;
-                }
+                // A video's voice must not end up in your document: while the PC plays sound (or Vision
+                // is paused) it is still transcribed, but only to hear "stop typing".
+                const bool noTyping = session.paused() || speaker;
                 setPhase("transcribing (type mode)...");
                 // Not the command list (it would push whisper toward command words) but the text typed
                 // so far, so whisper knows the sentence goes on. And the fast window: for dictation,
@@ -245,6 +288,22 @@ void VoiceWorker::run() {
                 busyTyping_ = false;
                 stt_.setFast(cfg_.fast);
                 stt_.setPrompt(cfg_.prompt ? commandPrompt_ : "");
+                // "stop typing" (or "Vision, stop") ends type mode instead of being typed
+                if (!res.timedOut && isStopTyping(res.text)) {
+                    actions::setTypingMode(false);
+                    show("TYPING STOPPED", res.text);
+                    logRow(nowMs(), res, false, "type_stopped", speaker);
+                    cue(1320, 60);
+                    setPhase("listening");
+                    continue;
+                }
+                if (noTyping) {
+                    const std::string why = session.paused() ? "Vision is paused" : "the PC was playing sound";
+                    show("not typed: " + why, res.text);
+                    logRow(nowMs(), res, false, "type_skipped: " + why, speaker);
+                    setPhase("listening");
+                    continue;
+                }
                 const Dictation::Result d = res.timedOut ? Dictation::Result{Dictation::Kind::Skip, "", 0, "whisper timed out"}
                                                          : dictation.handle(res.text, res.confidence, res.noSpeechProb);
                 switch (d.kind) {
@@ -278,6 +337,8 @@ void VoiceWorker::run() {
             { std::lock_guard<std::mutex> lk(mu_); st_.heard = res.text; }
             session.dryRun = !live_;
             session.strict = speaker;
+            if (llmReady_) session.askLlm = askLlm;  // from the first utterance after the model is loaded
+            session.llmLoading = llmLoading_;
             session.handle(res.text, res.confidence, res.noSpeechProb, speechEndMs);
             feedback();
             logRow(decidedMs, res, session.lastHadWake, session.lastOutcome, speaker);
