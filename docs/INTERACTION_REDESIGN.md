@@ -1,6 +1,6 @@
-# Vision interaction redesign (draft, 28 Dec 2026)
+# Vision interaction redesign (28-29 Dec 2026)
 
-Status: **agreed plan, not built yet.** The decisions at the end were made by the user on 28 Dec 2026.
+Status: **built, all six steps done (29 Dec 2026).** Steps 1-5 were each tried by the user before being committed. The decisions at the end were made by the user on 28 Dec 2026.
 
 ## Why
 
@@ -162,6 +162,18 @@ Each step ends with something the user tries in the app. Riskiest first.
      Vision carries on with voice and shows CAMERA OFF instead of quitting; no camera at start-up does
      the same. The panel docks again when its height changes.
 6. **Remove** the old codes; README, notes and the commands PDF updated; measurements written up.
+   - **Done (29 Dec 2026).** Removed `gesture/sequence_engine.*` (the two-shape codes), `tools/gesture_selftest`
+     and the OK-sign type hold (`VoiceWorker::setTypeHold` / `typeHeld`); `actions::requestCursorMode` /
+     `takeCursorRequest` renamed `requestGestures` / `takeGesturesRequest`. Every target builds and all six
+     self-tests pass (hand_control, three, swipe, cursor, voice_phrases, voice_llm).
+   - **A slip from step 4, fixed here:** the commands were renamed "Gestures on / off", but the local LLM's
+     notes (`src/llm_planner.cpp`) and the expected answers in `tools/llm_sentences*.txt` still said
+     "Cursor mode on / off": the LLM got the two gesture commands without their explanation, and `llm_check` would
+     have marked right answers wrong. Renamed only;
+     the prompt was not tuned on the held-out set. `llm_check` has not been rerun since.
+   - README, `docs/PROJECT_NOTES.md` (section 21) and the commands sheet (`docs/commands_sheet.html`, printed to
+     `docs/Vision_gestures_and_commands.pdf`) describe the new controls; the swipe and three-finger
+     measurements are in the README's Results.
 
 ## Decisions (user, 28 Dec 2026)
 

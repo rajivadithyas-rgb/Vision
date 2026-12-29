@@ -40,8 +40,8 @@ Open GitHub | take me to github
 Lock computer | lock it up I'm leaving
 Lock computer | secure my laptop
 Mute mic | stop listening to my microphone
-Cursor mode on | let me control the mouse with my finger
-Cursor mode off | I'm done with the finger mouse
+Gestures on | let me control the mouse with my finger
+Gestures off | I'm done with the finger mouse
 
 # ---- volume
 Set volume >40 | make it a bit louder

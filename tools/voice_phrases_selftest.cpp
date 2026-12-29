@@ -61,7 +61,7 @@ int main() {
     r.route("start typing");  // dry run: keys are not sent, but the switch is flipped
     check(actions::typingMode(), "\"start typing\" turns type mode on (also in dry run)");
     r.route("stop");
-    check(!actions::typingMode() && actions::takeCursorRequest() == 2, "\"stop\" ends typing and turns gestures Off");
+    check(!actions::typingMode() && actions::takeGesturesRequest() == 2, "\"stop\" ends typing and turns gestures Off");
 
     std::cout << (g_bad ? "\nFAILED: " + std::to_string(g_bad) + "\n" : std::string("\nall passed\n"));
     return g_bad ? 1 : 0;

@@ -26,8 +26,8 @@ Open Chrome | launch google chrome
 Open Gmail | let me read my inbox
 Open GitHub | open my code repositories site
 Lock computer | I'm stepping away, lock it
-Cursor mode on | I want to use my hand as a mouse
-Cursor mode off | stop moving the pointer with my hand
+Gestures on | I want to use my hand as a mouse
+Gestures off | stop moving the pointer with my hand
 
 # ---- volume
 Set volume >40 | louder please

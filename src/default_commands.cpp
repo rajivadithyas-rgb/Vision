@@ -118,10 +118,10 @@ void registerDefaultCommands(CommandRouter& r) {
     // gestures On / Off (needs the camera). "cursor on / off" is the old name, kept.
     r.add({"Gestures on", {"gestures on", "gesture on", "turn on gestures", "start gestures", "hand on",
                            "cursor on", "cursor mode on"},
-           [] { actions::requestCursorMode(true); }, false});
+           [] { actions::requestGestures(true); }, false});
     r.add({"Gestures off", {"gestures off", "gesture off", "turn off gestures", "stop gestures", "hand off",
                             "cursor off", "cursor mode off"},
-           [] { actions::requestCursorMode(false); }, false});
+           [] { actions::requestGestures(false); }, false});
 
     // type mode: everything said is typed until "stop typing" (or "stop"); gestures go Off meanwhile
     r.add({"Start typing", {"start typing", "type mode", "start type mode", "begin typing", "dictate", "start dictation"},
@@ -130,7 +130,7 @@ void registerDefaultCommands(CommandRouter& r) {
            [] { actions::setTypingMode(false); }, false});
     // "Vision, stop": back to normal from anything (gestures Off, typing ended, scroll mode left)
     r.add({"Stop", {"stop", "stop everything", "cancel everything"},
-           [] { actions::setTypingMode(false); actions::requestCursorMode(false); }, false});
+           [] { actions::setTypingMode(false); actions::requestGestures(false); }, false});
 
     // risky: asks y/n first
     r.add({"Lock computer", {"lock computer", "log computer", "lock screen", "lock my computer"},

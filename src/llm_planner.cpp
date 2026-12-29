@@ -25,8 +25,8 @@ static const char* describe(const std::string& c) {
         {"Open Gmail", "Opens the person's email inbox."},
         {"Open Task Manager", "Shows the running programs and what is slowing the laptop."},
         {"Lock computer", "Locks the laptop so a password is needed to use it."},
-        {"Cursor mode on", "The person moves the mouse pointer with their finger in front of the camera."},
-        {"Cursor mode off", "Stops moving the mouse pointer with the finger."},
+        {"Gestures on", "Turns on hand control in front of the camera: the finger moves the mouse pointer, hand signs click, scroll and switch tabs."},
+        {"Gestures off", "Turns hand control off: the finger stops moving the mouse pointer."},
     };
     for (const auto& [name, what] : kWhat)
         if (c == name) return what;

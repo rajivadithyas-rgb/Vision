@@ -130,24 +130,6 @@ bool VoiceWorker::speakerActive(long long fromMs, long long toMs) const {
 }
 
 
-void VoiceWorker::setTypeHold(bool held) {
-    const long long t = nowMs();
-    std::lock_guard<std::mutex> lk(meterMu_);
-    const bool open = !typeHolds_.empty() && typeHolds_.back().second < 0;
-    if (held && !open) {
-        typeHolds_.emplace_back(t, -1);
-        while (typeHolds_.size() > 16) typeHolds_.pop_front();
-    } else if (!held && open) {
-        typeHolds_.back().second = t;
-    }
-}
-
-bool VoiceWorker::typeHeld(long long fromMs, long long toMs) const {
-    std::lock_guard<std::mutex> lk(meterMu_);
-    for (const auto& [a, b] : typeHolds_)
-        if (a <= toMs && (b < 0 || b >= fromMs)) return true;  // overlaps the utterance at all
-    return false;
-}
 void VoiceWorker::setLive(bool live) {
     live_ = live;
     actions::setLive(live);
@@ -281,26 +263,18 @@ void VoiceWorker::run() {
             const bool speaker = speakerActive(drainMs - chunkMs - uttMs - 300, drainMs);
             const long long speechEndMs = drainMs - UtteranceDetector::kHangoverMs;  // for timing rules
 
-            // ---- type mode (started by voice; or, the old way, the OK sign held while this was said): type it,
-            // don't run it.
+            // ---- type mode (started and stopped by voice): type it, don't run it.
             // No beeps or spoken replies here: they would cut into what you are dictating.
-            if (actions::typingMode() || typeHeld(drainMs - chunkMs - uttMs - 300, drainMs)) {
+            if (actions::typingMode()) {
                 auto show = [&](const std::string& outcome, const std::string& heard) {
                     std::lock_guard<std::mutex> lk(mu_);
                     ++st_.utterances;
                     if (!heard.empty()) st_.heard = heard;
                     st_.outcome = outcome;
                 };
-                // A video's voice must not end up in your document. In type mode started by voice it is
-                // still transcribed, but only to hear "stop typing".
+                // A video's voice must not end up in your document: while the PC plays sound (or Vision
+                // is paused) it is still transcribed, but only to hear "stop typing".
                 const bool noTyping = session.paused() || speaker;
-                if (noTyping && !actions::typingMode()) {
-                    const std::string why = session.paused() ? "Vision is paused" : "the PC was playing sound";
-                    show("not typed: " + why, "");
-                    logRow(nowMs(), SttResult{}, false, "type_skipped: " + why, speaker);
-                    setPhase(session.paused() ? "paused (say \"resume listening\")" : "listening");
-                    continue;
-                }
                 setPhase("transcribing (type mode)...");
                 // Not the command list (it would push whisper toward command words) but the text typed
                 // so far, so whisper knows the sentence goes on. And the fast window: for dictation,
@@ -315,7 +289,7 @@ void VoiceWorker::run() {
                 stt_.setFast(cfg_.fast);
                 stt_.setPrompt(cfg_.prompt ? commandPrompt_ : "");
                 // "stop typing" (or "Vision, stop") ends type mode instead of being typed
-                if (!res.timedOut && actions::typingMode() && isStopTyping(res.text)) {
+                if (!res.timedOut && isStopTyping(res.text)) {
                     actions::setTypingMode(false);
                     show("TYPING STOPPED", res.text);
                     logRow(nowMs(), res, false, "type_stopped", speaker);

@@ -220,7 +220,7 @@ int main(int argc, char** argv) {
 
             // ---- gestures on / off: the HAND button or "Vision, gestures on / off" (opens the camera)
             int wantOn = clicked == kHand ? (pipeline->control().on() ? 2 : 1) : 0;
-            if (const int req = actions::takeCursorRequest()) wantOn = req;
+            if (const int req = actions::takeGesturesRequest()) wantOn = req;
             if (wantOn == 1 && !camOn) camOn = openCamera();
             if (wantOn && camOn) pipeline->setOn(wantOn == 1);
 

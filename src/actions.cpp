@@ -300,9 +300,9 @@ void backspace(int count) {
 
 #include <atomic>
 namespace actions {
-static std::atomic<int> g_cursorRequest{0};
-void requestCursorMode(bool on) { g_cursorRequest = on ? 1 : 2; }
-int takeCursorRequest() { return g_cursorRequest.exchange(0); }
+static std::atomic<int> g_gesturesRequest{0};
+void requestGestures(bool on) { g_gesturesRequest = on ? 1 : 2; }
+int takeGesturesRequest() { return g_gesturesRequest.exchange(0); }
 static std::atomic<bool> g_typing{false};
 void setTypingMode(bool on) { g_typing = on; }
 bool typingMode() { return g_typing; }
