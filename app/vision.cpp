@@ -200,6 +200,10 @@ int main(int argc, char** argv) {
             if (hotkeyDown && !hotkeyWasDown) sysaudio::toggleMicMuted(micMuted);  // works in dry run too
             hotkeyWasDown = hotkeyDown;
             if (ctrlAlt && keyDown('Q')) break;
+            if (actions::quitRequested()) {  // "Vision, lock computer" + "yes": Vision closes with the lock
+                std::cout << "Computer locked: Vision closes.\n";
+                break;
+            }
             if (frameCount % 15 == 0) sysaudio::micMuted(micMuted);  // also catches the gesture and other apps
 
             // ---- buttons

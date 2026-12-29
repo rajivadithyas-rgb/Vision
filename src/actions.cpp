@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
+#include <atomic>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -14,6 +15,9 @@ namespace actions {
 static bool g_live = false;
 void setLive(bool live) { g_live = live; }
 bool isLive() { return g_live; }
+// set once the computer was really locked (not in dry run): the app sees it and closes itself
+static std::atomic<bool> g_quit{false};
+bool quitRequested() { return g_quit; }
 
 static bool isExtendedKey(WORD vk) {
     switch (vk) {
@@ -65,7 +69,7 @@ void open(const char* target) {
 
 void lockScreen() {
     if (!g_live) return;
-    LockWorkStation();
+    if (LockWorkStation()) g_quit = true;  // Vision closes after a lock (the user's choice, 29 Dec 2026)
 }
 
 bool setVolume(int percent) {

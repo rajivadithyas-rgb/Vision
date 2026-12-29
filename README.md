@@ -47,7 +47,7 @@ Say "Vision" and the command in one go, or say "Vision", wait for the beep, then
 | Gestures | gestures on, gestures off (opens the camera if it is closed) |
 | Typing | start typing, stop typing (see Type mode below) |
 | Vision itself | pause listening, resume listening, stop (ends typing and turns gestures Off) |
-| Asks first | lock computer (runs only after you say "yes") |
+| Asks first | lock computer (runs only after you say "yes"; then Vision closes itself, so nothing keeps listening or watching while you are away. Start it again after you unlock) |
 
 ## Say it your own way: the local LLM fallback
 

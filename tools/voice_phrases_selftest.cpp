@@ -63,6 +63,12 @@ int main() {
     r.route("stop");
     check(!actions::typingMode() && actions::takeGesturesRequest() == 2, "\"stop\" ends typing and turns gestures Off");
 
+    std::cout << "locking closes Vision, but only for real\n";
+    check(runs("lock computer") == "Lock computer", "\"lock computer\" is the lock command");
+    for (const Command& c : r.commands())
+        if (c.name == "Lock computer" && c.run) c.run();  // dry run: the PC is not locked
+    check(!actions::quitRequested(), "in dry run the lock does nothing, so Vision stays open");
+
     std::cout << (g_bad ? "\nFAILED: " + std::to_string(g_bad) + "\n" : std::string("\nall passed\n"));
     return g_bad ? 1 : 0;
 }

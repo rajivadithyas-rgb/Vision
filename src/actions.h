@@ -10,7 +10,8 @@ bool isLive();
 void keyCombo(const std::vector<unsigned short>& virtualKeys);  // press all, release in reverse
 void scroll(int ticks);                                         // positive = up
 void open(const char* target);                                  // program name, URL or ms-settings:
-void lockScreen();
+void lockScreen();     // locks the PC; then quitRequested() is true, and Vision closes itself
+bool quitRequested();  // the computer was locked by Vision (never in dry run)
 bool setVolume(int percent);    // master volume 0-100 (also unmutes when percent > 0); false on failure
 bool muteMic();                 // mutes the default microphone for every app (Vision can't hear either)
 void openWith(const char* program, const std::string& args);  // e.g. firefox.exe + a URL

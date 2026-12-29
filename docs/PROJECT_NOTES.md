@@ -70,7 +70,7 @@ Say **"Vision"** then the command, in one go or with a pause (Vision beeps and w
 | Mic | "mute mic" (every app; no voice unmute because Vision can't hear while muted) |
 | Gestures, typing | "gestures on" / "gestures off" ("cursor on / off" kept), "start typing" / "stop typing", "stop" (ends typing, gestures Off) |
 | Vision itself | "pause listening" / "resume listening" (no wake word needed to resume) |
-| Risky | lock computer (asks for "yes") |
+| Risky | lock computer (asks for "yes"; Vision then closes itself, since 29 Dec 2026) |
 
 Volume up by voice was removed (replaced by set volume) at the user's request; volume down was kept.
 
